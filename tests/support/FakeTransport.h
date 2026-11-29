@@ -83,7 +83,6 @@ public:
         // TODO(batch3): 由 SendQueue 部分写用例消费 —— 见 TS §6.1 第 4 条 / R-166（R-183）
         const qint64 accept = (m_writeAcceptLimit >= 0)
             ? qMin<qint64>(data.size(), m_writeAcceptLimit) : data.size();
-        m_writeCalls.append(data);
         m_bytesAcceptedTotal += accept;
         m_lastWritten = data.left(accept);
         // 写确认改为手动推进（批次③）：payload 记入 pending，pump(n) 才发 bytesWritten——

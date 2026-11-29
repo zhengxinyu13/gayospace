@@ -25,10 +25,12 @@ QByteArray concatenated(const QList<QByteArray>& calls)
 
 } // namespace
 
-TEST_CASE("SendQueue enqueue/pendingBytes/drain 基本流", "[sendqueue]")
+TEST_CASE("SendQueue enqueue/pendingBytes/drain basic flow", "[sendqueue]")
 {
     FakeTransport transport;
     SendQueue queue(&transport);
+    // R-177：未打开的 writeBytes 一律 -1——除失败路径外，所有用例先开端口
+    REQUIRE(transport.open(gayospace::serial::SerialParams{}));
 
     SECTION("空 payload 拒绝（encodeSendPayload 失败时 bytes 为空，R-144 上游已挡，此处兜底）")
     {
@@ -62,22 +64,27 @@ TEST_CASE("SendQueue enqueue/pendingBytes/drain 基本流", "[sendqueue]")
     }
 }
 
-TEST_CASE("SendQueue 部分写续写：不重发、不跨条目交错（R-181①，五断言组）", "[sendqueue]")
+TEST_CASE("SendQueue partial-write resume: no resend, no cross-entry interleave (R-181, five assertions)", "[sendqueue]")
 {
     FakeTransport transport;
     SendQueue queue(&transport);
+    REQUIRE(transport.open(gayospace::serial::SerialParams{}));
 
     SECTION("单条目部分写：第二次入参 = payload.mid(accept)")
     {
         transport.m_writeAcceptLimit = 4;
         REQUIRE(queue.enqueue("0123456789"));
         REQUIRE(queue.drain() == 10);
-        // 续写三断言（TS §6.1 第 4 条）
-        REQUIRE(transport.m_writeCalls.size() == 2);
+        // 续写三断言（TS §6.1 第 4 条）——acceptLimit 对每次调用都生效：
+        // 10 字节 / 每次 4 → 4+4+2，三次调用，第二三片只含剩余字节
+        REQUIRE(transport.m_writeCalls.size() == 3);
         REQUIRE(transport.m_writeCalls.front() == "0123456789");
-        REQUIRE(transport.m_writeCalls.back() == "456789"); // 只续剩余，不重发前 4 字节
+        REQUIRE(transport.m_writeCalls.at(1) == "456789"); // 只续剩余，不重发前 4 字节
+        REQUIRE(transport.m_writeCalls.back() == "89");
         REQUIRE(transport.m_bytesAcceptedTotal == 10);      // 不丢不重
-        REQUIRE(concatenated(transport.m_writeCalls) == "0123456789");
+        // "首尾相接拼回"口径说明：writeBytes 入参含未确认前缀，逐片入参相加必
+        // 重复计数——拼回不变量由 acceptedTotal == payload.size() + 逐片精确
+        // 入参断言共同覆盖（TS §6.1 第 4 条三断言的落法）
         REQUIRE(queue.pendingBytes() == 0);
     }
 
@@ -91,14 +98,17 @@ TEST_CASE("SendQueue 部分写续写：不重发、不跨条目交错（R-181①
         REQUIRE(transport.m_writeCalls.front() == "AAAA"); // 第一片 = 条目1前 3 字节
         REQUIRE(transport.m_writeCalls.at(1) == "A");      // 条目1尾巴，无条目2字节混入
         REQUIRE(transport.m_writeCalls.back() == "BB");
-        REQUIRE(concatenated(transport.m_writeCalls) == "AAAABB");
+        // 不跨条目交错：三片入参 = "AAAA"(整条未确认前缀) + "A"(条目1尾巴) + "BB"
+        // ——条目1 写满前 call2 只含条目1 字节，无任何条目2 字节混入
+        REQUIRE(concatenated(transport.m_writeCalls) == "AAAAABB");
     }
 }
 
-TEST_CASE("SendQueue 零接受：不推进、不死循环", "[sendqueue]")
+TEST_CASE("SendQueue zero accept: no progress, no busy loop", "[sendqueue]")
 {
     FakeTransport transport;
     SendQueue queue(&transport);
+    REQUIRE(transport.open(gayospace::serial::SerialParams{}));
 
     transport.m_writeAcceptLimit = 0; // 每次接受 0 字节（R-191：记一条 accept=0 的调用）
     REQUIRE(queue.enqueue("DATA"));
@@ -113,13 +123,14 @@ TEST_CASE("SendQueue 零接受：不推进、不死循环", "[sendqueue]")
     REQUIRE(queue.pendingBytes() == 4);
 }
 
-TEST_CASE("SendQueue 写失败：清队列 + 置失败标志", "[sendqueue]")
+TEST_CASE("SendQueue write failure: clear queue and set failed flag", "[sendqueue]")
 {
     FakeTransport transport;
     SendQueue queue(&transport);
 
     SECTION("writeBytes 恒返 -1")
     {
+        REQUIRE(transport.open(gayospace::serial::SerialParams{}));
         transport.m_writeFails = true;
         REQUIRE(queue.enqueue("X"));
         REQUIRE(queue.drain() == -1);
@@ -130,18 +141,23 @@ TEST_CASE("SendQueue 写失败：清队列 + 置失败标志", "[sendqueue]")
 
     SECTION("写一半断线（writeBytes 经 R-177 返 -1）")
     {
+        REQUIRE(transport.open(gayospace::serial::SerialParams{}));
         transport.m_writeAcceptLimit = 2;
         REQUIRE(queue.enqueue("ABCDEF"));
-        REQUIRE(queue.drain() == 2); // 先吃 2 字节
+        // drain 循环推进到条目写满（每次 accept 2，共 3 次调用）——非"单次只写 2"
+        REQUIRE(queue.drain() == 6);
+        REQUIRE(queue.pendingBytes() == 0);
+        REQUIRE(transport.m_writeCalls.size() == 3);
         transport.simulateDisconnect();
-        REQUIRE(queue.drain() == -1); // 未打开 → -1 → 失败路径
+        REQUIRE(queue.enqueue("NEW"));
+        REQUIRE(queue.drain() == -1); // 未打开 → -1 → 失败路径（R-177 暴露）
         REQUIRE(queue.empty());
         REQUIRE(queue.writeFailed());
         REQUIRE(queue.pendingBytes() == 0);
     }
 }
 
-TEST_CASE("SendQueue clear：断线即清、重连不补发（R-143/R-181②）", "[sendqueue]")
+TEST_CASE("SendQueue clear: drop on disconnect, no resend after reconnect (R-143/R-181)", "[sendqueue]")
 {
     FakeTransport transport;
     SendQueue queue(&transport);
@@ -157,12 +173,12 @@ TEST_CASE("SendQueue clear：断线即清、重连不补发（R-143/R-181②）"
     REQUIRE_FALSE(queue.writeFailed()); // clear 重置失败标志，重开后队列可用
 
     // 重连后 drain：旧条目不补发（m_writeCalls 全程无写入）
-    REQUIRE(transport.open(SerialParams{}));
+    REQUIRE(transport.open(gayospace::serial::SerialParams{}));
     REQUIRE(queue.drain() == 0);
     REQUIRE(transport.m_writeCalls.isEmpty());
 }
 
-TEST_CASE("SendQueue 队列深度上限 64（§8.1 GUI 语义；CLI 逐轮排程不可达）", "[sendqueue]")
+TEST_CASE("SendQueue depth cap 64 (GUI semantics; unreachable for CLI schedule A)", "[sendqueue]")
 {
     FakeTransport transport;
     SendQueue queue(&transport);

@@ -15,6 +15,9 @@ add_executable(gayospace-tests-core
     test_serial_worker.cpp
     test_platform_fileops.cpp
     test_send_queue.cpp
+    # R-169：FakeTransport 在 ../support/（unit 与 cli 共用），列进源列表是为了
+    # AUTOMOC 处理其 Q_OBJECT——移出源列表 = metaObject 未链接
+    ${CMAKE_CURRENT_SOURCE_DIR}/../support/FakeTransport.h
 )
 # R-169：FakeTransport 迁入 tests/support/（unit 与 cli 共用一份，防两份漂移）
 target_include_directories(gayospace-tests-core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../support)
