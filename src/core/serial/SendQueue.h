@@ -30,12 +30,15 @@ public:
     explicit SendQueue(ISerialTransport* transport);
 
     // 入队。payload 为空拒绝（encodeSendPayload 失败时 bytes 为空，R-144 上游
-    // 已挡，此处兜底防静默零字节条目）；深度达 kMaxDepth 拒绝（§8.1：超出拒绝）。
+    // 已挡，此处兜底防静默零字节条目）；深度达 kMaxDepth 拒绝（§8.1：超出拒绝）；
+    // **失败态拒绝**（R-197：drain 返 -1 后未 resetFailure 前，返 true = "收下了
+    // 永不发"，调用方会误信"已入队、会发"，GUI 侧错误还会被错报成"队列满"）。
     [[nodiscard]] bool enqueue(const QByteArray& payload);
 
-    // 尚未交给传输层的字节 = 各条目长度和 − 当前条目已写游标。
+    // 尚未交给传输层的字节 = 各条目长度和 − 当前条目已写游标（R-206① 更名，
+    // 与 SerialChannel::pendingWriteBytes()（接受−确认）语义正交、防看错）。
     // 注意：这不是 pendingWriteBytes（那是"接受−确认"，权威在 SerialChannel）。
-    [[nodiscard]] qint64 pendingBytes() const;
+    [[nodiscard]] qint64 unwrittenBytes() const;
 
     // 队列内条目数（含写出中的当前条目）。
     [[nodiscard]] int depth() const;
@@ -45,12 +48,18 @@ public:
     // 写推进：循环 writeBytes 把条目逐个写满。返回本次新接受字节总数（>=0）；
     // 传输报错（writeBytes < 0，含 R-177 未打开路径）→ 清队列、置失败标志、返回 -1。
     // 零接受（返回 0）即停：驱动缓冲满，剩余字节等确认/看门狗推进，不忙等。
+    // 失败态（未 resetFailure）下直接返回 -1（R-197 同源：失败态不写）。
     qint64 drain();
 
-    // 清队列：断线（R-143）/超时/上层收尾用。同时重置失败标志（重开后队列可用，
-    // 重连不补发旧条目）。pendingWriteBytes 归零不在此处（权威在 SerialChannel，
-    // R-176 三处归零：open 成功/close/closed）。
+    // 清队列：断线（R-143）/超时/上层收尾用。**只清数据、不动失败标志**（R-198①）：
+    // 标志粘滞到显式 resetFailure()——若 clear 兼作重置，R-143 断线清场会顺手
+    // 抹掉 R-139 的写失败上报（清场后 writeFailed() 恒假 = 判据失效）。
+    // pendingWriteBytes 归零不在此处（权威在 SerialChannel，R-176 三处归零：
+    // open 成功/close/closed）。
     void clear();
+
+    // 解除失败态，仅由重开路径调用（SerialChannel open() 成功时；R-198①）。
+    void resetFailure() { m_writeFailed = false; }
 
     // 上一次 drain 是否因写失败终结（SerialChannel 据此映射退出码 3，R-139）。
     [[nodiscard]] bool writeFailed() const { return m_writeFailed; }

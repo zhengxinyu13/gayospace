@@ -26,7 +26,8 @@ QSerialTransport::QSerialTransport(QObject* parent)
         emit bytesReceived(m_port->readAll());
     });
 
-    // 批次③：写确认逐块转发（SendQueue 排空判定依据，TS §6.1 第 5 条）
+    // 批次③：写确认逐块转发——SerialChannel::pendingWriteBytes() 的对账输入
+    // （接受−确认，TS §6.1 第 5 条；R-200：对账权威在 SerialChannel，R-181②）
     connect(m_port, &QSerialPort::bytesWritten, this, [this](qint64 bytes) {
         emit bytesWritten(bytes);
     });

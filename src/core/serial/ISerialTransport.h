@@ -35,7 +35,9 @@ signals:
     // 收到原始字节（顺序 = 设备到达顺序）。
     void bytesReceived(const QByteArray& data);
     // 已写字节被系统/驱动确认收走（转发 QSerialPort::bytesWritten；语义见 Qt 文档：
-    // payload 已交给 OS，不保证设备侧收到）。SendQueue 的排空判定依据（批次③）。
+    // payload 已交给 OS，不保证设备侧收到）。SerialChannel::pendingWriteBytes()
+    // 的对账输入（接受−确认；见 TS §6.1 第 5 条，R-200：对账权威在 SerialChannel，
+    // R-181②——SendQueue 只持条目+游标，不得拿它做排空判定）。
     void bytesWritten(qint64 bytes);
     // 连接已断开（传输层视角：拔线/设备消失/被抢占）。
     void closed();
