@@ -14,8 +14,10 @@ add_executable(gayospace-tests-core
     test_pipeline_pump.cpp
     test_serial_worker.cpp
     test_platform_fileops.cpp
-    FakeTransport.h
+    test_send_queue.cpp
 )
+# R-169：FakeTransport 迁入 tests/support/（unit 与 cli 共用一份，防两份漂移）
+target_include_directories(gayospace-tests-core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../support)
 target_link_libraries(gayospace-tests-core PRIVATE gayospace_core gayospace_platform Catch2::Catch2WithMain)
 # R-70/R-71：测试注入接缝（core 的 testInject*/testSet* 钩子）——库与测试同宏编译；CI 正式发布不开
 target_compile_definitions(gayospace_core PUBLIC GAYOSPACE_TESTING)

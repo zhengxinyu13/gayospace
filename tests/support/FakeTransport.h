@@ -1,5 +1,8 @@
 // 测试用假传输实现（CODE-REVIEW 第 5 轮验收要求 2：单测用假实现驱动重连与错误路径）。
 // 仅供单元测试链接，不进 gayospace_core。
+// R-169（第 47 轮）：自 tests/unit/ 迁入 tests/support/——SendSession（tests/cli）与
+// SendQueue（tests/unit）共用同一假实现，禁止两份漂移；迁移时 R-183 的
+// m_writeAcceptLimit TODO 原样带走。
 #pragma once
 
 #include <QByteArray>
