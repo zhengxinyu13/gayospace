@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QList>
+#include <QtGlobal>
 
 #include "serial/ISerialTransport.h"
 #include "serial/SerialError.h"
@@ -64,6 +65,10 @@ public:
         if (!m_open) {
             return -1;
         }
+        // R-191：m_writeCalls 语义统一 = "已打开状态下的 writeBytes 调用序列"——
+        // 两条零接受路径（m_writeReturnsZero / m_writeAcceptLimit=0）原一个记一个不记，
+        // 看门狗用例与部分写边界用例看到的序列口径不同，断言易踩空；!m_open 早退不记（未触达写路径）
+        m_writeCalls.append(data);
         if (m_writeFails) {
             return -1;
         }
@@ -124,7 +129,9 @@ public:
     qint64 m_bytesAcceptedTotal = 0;    // 累计被接受字节 = Σ writeBytes 返回值（R-178：
                                         //   "不丢不重"断言 = == payload.size()。
                                         //   勿用 m_bytesWrittenTotal + m_pendingWrittenBytes
-                                        //   当总量断言——那是已接受总量，属循环论证）
+                                        //   当总量断言——那是已接受总量，属循环论证）。
+                                        //   R-191：跨会话累计——close()/simulateDisconnect()
+                                        //   均不清零（对齐 m_bytesWrittenTotal 的处理）
 
     // 手动推进：确认 n 字节已被系统收走 → 发 bytesWritten(n)（n 超出 pending 时截断）。
     // R-172：本函数是同步 emit——SendQueue 槽在本调用栈内重入执行，与真实 Qt 的
@@ -144,6 +151,9 @@ public:
     // 写路径丢弃/clamp 到 0——pump() 的截断恰好吃掉这个场景，故另开入口）
     void pumpRaw(qint64 n)
     {
+        // R-192：仅用于正数注入——n < 0 会让 m_bytesWrittenTotal 倒退并发出负的
+        // bytesWritten，用例写错符号会得到一个"看起来像实现 bug"的红灯（debug 兜底）
+        Q_ASSERT(n > 0);
         m_bytesWrittenTotal += n;
         emit bytesWritten(n);
     }
