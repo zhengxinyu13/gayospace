@@ -7,7 +7,8 @@
 
 ### CLI send 路径（批次③，PR #24 进行中）
 
-- 2026-11-30 【变更】`WriteResult` 四值 → 五值：增 `NotConnected`（第 53 轮 R-250，P1；**批准人：Grayson，第 53 轮评审"修法建议 b 为主"**）——`SerialChannel::write()` 在非 `Connected` 时**入队之前**即返，杜绝"断线期间入队的字节在重连后被补发"（补发即错发，R-143 同源）；CLI 映射 `connection lost during send`（DoD ③ 同文案，R-221 三关键词不变），GUI 据此置灰发送。影响面：`SerialChannel.h/.cpp`、新测试 2 条、TS-SW §6.1/§8.1、DoD ⑦；不影响已发布设备（项目未发布）、无需硬件改板。同轮顺带：R-253（`write()` 隐含结束上一轮，`m_roundActive` 首行复位）、R-257（SendQueue 失败态早退注释）、R-258（探针参数解析防护）。
+- 2026-11-30 【变更】`WriteResult` 四值 → 五值：增 `NotConnected`（第 53 轮 R-250，P1；**批准人：Grayson，第 53 轮评审"修法建议 b 为主"、第 54 轮确认定稿**）——`SerialChannel::write()` 在非 `Connected` 时**入队之前**即返，杜绝"断线期间入队的字节在重连后被补发"（补发即错发，R-143 同源）；CLI 映射 `connection lost during send`（DoD ③ 同文案，R-221 三关键词不变），GUI 据此置灰发送。影响面：`SerialChannel.h/.cpp`、新测试 2 条、TS-SW §6.1/§8.1、DoD ⑦；不影响已发布设备（项目未发布）、无需硬件改板。同轮顺带：R-253（`write()` 隐含结束上一轮，`m_roundActive` 首行复位）、R-257（SendQueue 失败态早退注释）、R-258（探针参数解析防护）。
+- 2026-11-30 【变更】R-261 清场 API 拍板选 a（契约改口，不补 `clearOutbound()`；**批准人：Grayson，第 54 轮评审建议 a**）——CLI 单轮超时与 GUI 超窗的清队列统一由 `close()` 承担（清队列唯一公开入口），GUI"超窗不拆连接"承诺撤回（驱动写停滞时只能重开）；影响 TS-SW §6.1/§8.1 文案与 SendSession 超时组用例口径，无代码行为变化。同轮顺带：R-260（红笔三条括号改 NotConnected）、R-262（跨轮因果改写 + 禁"轮活动拒绝"闸门）、R-263（NotConnected 前提"本会话曾 Connected" + 矩阵 D 用例）、R-264（ISerialTransport 确认异步派发实现契约注释）、R-265~R-271（连发两轮用例、注释口径对齐、探针 timeout 防护等）。
 
 ### CLI capture 主链合并（批次②，PR #17；批准人：Grayson，日期 2026-11-25）
 
