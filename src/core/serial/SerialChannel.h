@@ -68,8 +68,8 @@ public:
     // R-250：非 Connected 在入队之前即返 NotConnected——断线期间入队的字节会在
     // 重连后被 drain 补发（错发）且计入下一轮账本使 == 判据恒假，故不入队。
     // R-253：write() 隐含结束上一轮（首行 m_roundActive=false）——Settled 不是终态，
-    // 调用方判排空须在两次 write() 之间完成；上一轮未排空就 write() 属调用方违约
-    //（逐轮串行契约，旧条目会把 accepted 顶到 > expected 永不 Settled）。
+    // 调用方判排空须在两次 write() 之间完成；跨轮因果与"禁加轮活动拒绝闸门"的
+    // 完整论证见 TS §8.1（R-262/R-277：header 不复述因果，防两处漂移）。
     // 返回值五值枚举（R-218 + R-250）；非 Accepted 一律不进等待循环。
     [[nodiscard]] WriteResult write(const QByteArray& payload);
 
