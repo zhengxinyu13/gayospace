@@ -10,6 +10,7 @@
 
 using gayospace::serial::SerialChannel;
 using gayospace::serial::SerialChannelState;
+using gayospace::serial::SerialErrorKind;
 using gayospace::serial::WriteResult;
 using gayospace::serial::RoundState;
 using namespace gayospace::serial::test;
@@ -100,7 +101,7 @@ TEST_CASE("SerialChannel reopen clears sticky flag, write succeeds again (#6, R-
     REQUIRE(channel.roundSettled() == RoundState::NotYet); // 不是 WriteFailed（标志已解除）
 }
 
-TEST_CASE("SerialChannel disconnect during round: Disconnected wins, even after write (#7, R-237)", "[serialchannel]")
+TEST_CASE("SerialChannel disconnect during round: Disconnected wins, even after write (#7, R-237/R-250)", "[serialchannel]")
 {
     FakeTransport transport;
     SerialChannel channel(&transport);
@@ -178,4 +179,40 @@ TEST_CASE("SerialChannel write ends previous round: Settled then empty write ret
     // Settled 不是终态：不复位的话，随后的空 payload 仍读到上一轮的 Settled（假排空）
     REQUIRE(channel.write(QByteArray()) == WriteResult::RejectedEmpty);
     REQUIRE(channel.roundSettled() == RoundState::NotYet);
+}
+
+TEST_CASE("SerialChannel back-to-back rounds both settle (R-265)", "[serialchannel]")
+{
+    FakeTransport transport;
+    SerialChannel channel(&transport);
+    openConnected(transport, channel);
+
+    // R-265：同一通道连发两轮——CLI --repeat N 的全部行为，也是 R-253（轮的终点）
+    // 唯一可能弄坏的东西；兼防"轮活动期间拒绝 write"的错误闸门（R-262 误读的回归锁）
+    REQUIRE(channel.write("AB") == WriteResult::Accepted);
+    transport.pump(2);
+    REQUIRE(channel.roundSettled() == RoundState::Settled);
+
+    REQUIRE(channel.write("CD") == WriteResult::Accepted);
+    transport.pump(2);
+    REQUIRE(channel.roundSettled() == RoundState::Settled);
+    REQUIRE(channel.pendingWriteBytes() == 0);
+}
+
+TEST_CASE("SerialChannel write after open failure returns NotConnected, never enters wait (R-263/D)", "[serialchannel]")
+{
+    FakeTransport transport;
+    SerialChannel channel(&transport);
+
+    // 占用：不重试 → openFailed + Failed 终态（本会话从未 Connected）
+    transport.m_nextOpenError = SerialErrorKind::AccessDenied;
+    channel.open(gayospace::serial::SerialParams{});
+    REQUIRE(channel.state() == SerialChannelState::Failed);
+
+    // R-263：NotConnected 的映射文案预设"本会话曾 Connected"——open 未成功时
+    // 调用方不得进入写路径；write() 即返 NotConnected，无残留、不触发 drain
+    REQUIRE(channel.write("X") == WriteResult::NotConnected);
+    REQUIRE(channel.pendingWriteBytes() == 0);
+    // R-263 红笔：open 失败后 roundSettled() 的返回值钉死为 Disconnected（① 判据）
+    REQUIRE(channel.roundSettled() == RoundState::Disconnected);
 }
