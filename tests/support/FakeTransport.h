@@ -2,7 +2,7 @@
 // 仅供单元测试链接，不进 gayospace_core。
 // R-169（第 47 轮）：自 tests/unit/ 迁入 tests/support/——SendSession（tests/cli）与
 // SendQueue（tests/unit）共用同一假实现，禁止两份漂移；迁移时 R-183 的
-// m_writeAcceptLimit TODO 原样带走。
+// m_writeAcceptLimit TODO 随迁，已被 SendQueue 部分写用例消费（R-235 清账）。
 #pragma once
 
 #include <QByteArray>
@@ -81,8 +81,8 @@ public:
         if (m_writeReturnsZero) {
             return 0;
         }
-        // 部分写注入（R-166）：-1 = 全收；>=0 = 本次最多接受 n 字节
-        // TODO(batch3): 由 SendQueue 部分写用例消费 —— 见 TS §6.1 第 4 条 / R-166（R-183）
+        // 部分写注入（R-166）：kAcceptAll = 全收；>=0 = 本次最多接受 n 字节
+        // （R-235：原 TODO(batch3) 已被 SendQueue 部分写用例消费，按 TODO 池纪律清除）
         const qint64 accept = (m_writeAcceptLimit >= 0)
             ? qMin<qint64>(data.size(), m_writeAcceptLimit) : data.size();
         m_bytesAcceptedTotal += accept;
@@ -124,9 +124,9 @@ public:
     void simulateBytes(const QByteArray& data) { emit bytesReceived(data); }
 
     // ---- 写推进面（批次③ SendQueue 排空用例）----
-    bool m_writeReturnsZero = false;    // writeBytes 恒返 0（零进展注入，R-142）
-    // R-225：用例以 kAcceptAll 表达"全收"，替代魔数 -1（读起来像错误码）
+    // R-234：哨兵常量置注入面区首，"可注入什么"一眼可见
     static constexpr qint64 kAcceptAll = -1;
+    bool m_writeReturnsZero = false;    // writeBytes 恒返 0（零进展注入，R-142）
     qint64 m_writeAcceptLimit = kAcceptAll; // 部分写注入（R-166）：kAcceptAll = 全收；>=0 = 每次最多接受 n 字节
     qint64 m_pendingWrittenBytes = 0;   // 已写但未确认的字节
     qint64 m_bytesWrittenTotal = 0;     // 累计已确认字节
@@ -138,6 +138,12 @@ public:
                                         //   当总量断言——那是已接受总量，属循环论证）。
                                         //   R-191：跨会话累计——close()/simulateDisconnect()
                                         //   均不清零（对齐 m_bytesWrittenTotal 的处理）
+    // R-230：多轮用例禁用 m_bytesAcceptedTotal 断言"本轮发了多少"——它是跨会话累计量，
+    // 第 2 轮断言 == 10 必然写成 == 20，把 R-208 专门防的"复位点漏写"盖章通过。
+    // 每轮入队前 markRound()，断言 acceptedSinceMark()。
+    void markRound() { m_bytesAcceptedSinceMark = m_bytesAcceptedTotal; }
+    qint64 acceptedSinceMark() const { return m_bytesAcceptedTotal - m_bytesAcceptedSinceMark; }
+    qint64 m_bytesAcceptedSinceMark = 0;
 
     // 手动推进：确认 n 字节已被系统收走 → 发 bytesWritten(n)（n 超出 pending 时截断）。
     // R-172：本函数是同步 emit——SendQueue 槽在本调用栈内重入执行，与真实 Qt 的
