@@ -33,6 +33,13 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    // R-269：timeout 参数闭环防护——空值/负数会被 toLongLong() 折成 0/负，
+    // 立即超时出假数据；< 1 一律退 2
+    if (timeoutMs < 1) {
+        std::fprintf(stderr, "invalid --timeout value (must be >= 1)\n");
+        return 2;
+    }
+
     QByteArray payload;
     for (int i = 0; i < payloadSize; ++i)
         payload.append(static_cast<char>(i % 256));
