@@ -1,10 +1,13 @@
-// R-170 回环手测探针（独立工具，不入库）
-// 用法: loopback_probe <COM口> <波特率>
-// 目标: 256B 回环、Σ bytesWritten == payload、bytesWritten 回调次数、write→排空耗时
+// R-170 回环手测探针（独立工具，不进主构建；R-232：已在库 tools/r170_probe/，勿再标"不入库"）
+// 用法: loopback_probe <COM口> <波特率> [载荷字节=256] [report-at 毫秒 ...]
+// 目标: 回环校验、Σ bytesWritten == payload、bytesWritten 回调次数、write→排空耗时
+// 计时基准（R-227）: firstCb/drain 均相对 port.write() 返回时刻（tWriteUs1）；
+//   write 调用本身耗时单列 writeCallUs（首跑可达 ms 级，混入基准会让 tail 反推差一个 USB 包）
 #include <QCoreApplication>
 #include <QSerialPort>
 #include <QElapsedTimer>
 #include <QTimer>
+#include <QList>
 #include <cstdio>
 
 int main(int argc, char* argv[]) {
@@ -12,6 +15,9 @@ int main(int argc, char* argv[]) {
     const QString portName = app.arguments().value(1, QStringLiteral("COM3"));
     const qint64 baud = app.arguments().value(2, QStringLiteral("115200")).toLongLong();
     const int payloadSize = app.arguments().value(3, QStringLiteral("256")).toInt();
+    QList<qint64> reportAt; // R-228：到点打 PROGRESS 行，让"确认块下界"这类数据可复现
+    for (int i = 4; i < app.arguments().size(); ++i)
+        reportAt.append(app.arguments().at(i).toLongLong());
 
     QByteArray payload;
     for (int i = 0; i < payloadSize; ++i)
@@ -34,9 +40,13 @@ int main(int argc, char* argv[]) {
     QElapsedTimer total;
     total.start();
 
-    const qint64 tWriteUs0 = total.nsecsElapsed() / 1000; // us
+    const qint64 tWriteUs0 = total.nsecsElapsed() / 1000;
     const qint64 accepted = port.write(payload);
-    const qint64 tWriteUs1 = total.nsecsElapsed() / 1000;
+    const qint64 tWriteUs1 = total.nsecsElapsed() / 1000; // 计时基准（R-227）
+    // R-231：部分接受必须当场暴露——吞成 TIMEOUT 会让"部分写不可达"失去反证能力
+    if (accepted < payload.size()) {
+        std::printf("PARTIAL accepted=%lld/%d\n", accepted, static_cast<int>(payload.size()));
+    }
 
     qint64 sumWritten = 0;
     int cbCount = 0;
@@ -49,10 +59,19 @@ int main(int argc, char* argv[]) {
     QObject::connect(&port, &QSerialPort::bytesWritten, [&](qint64 n) {
         sumWritten += n;
         ++cbCount;
-        if (firstCbUs < 0) firstCbUs = total.nsecsElapsed() / 1000 - tWriteUs0;
+        if (firstCbUs < 0) firstCbUs = total.nsecsElapsed() / 1000 - tWriteUs1;
         if (sumWritten >= payload.size() && drainUs < 0)
-            drainUs = total.nsecsElapsed() / 1000 - tWriteUs0;
+            drainUs = total.nsecsElapsed() / 1000 - tWriteUs1;
     });
+
+    for (const qint64 ms : reportAt) {
+        QTimer::singleShot(ms, [ms, &cbCount, &sumWritten, &firstCbUs, &drainUs, &rx]() {
+            std::printf("PROGRESS t=%lldms cbCount=%d sumWritten=%lld firstCbUs=%lld "
+                        "drainUs=%lld rxBytes=%lld\n",
+                        ms, cbCount, sumWritten, firstCbUs, drainUs,
+                        static_cast<long long>(rx.size()));
+        });
+    }
 
     QObject::connect(&port, &QSerialPort::readyRead, [&]() {
         rx.append(port.readAll());

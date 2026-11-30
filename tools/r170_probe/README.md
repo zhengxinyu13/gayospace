@@ -15,22 +15,25 @@
 ```
 cmake -G Ninja -B build -S . -DCMAKE_PREFIX_PATH=<Qt6.8 msvc 路径> -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-build\loopback_probe <COM口> <波特率> [载荷字节，默认 256]
+build\loopback_probe <COM口> <波特率> [载荷字节=256] [report-at 毫秒 ...]
 ```
 
-TXD↔RXD 短接即回环。输出字段：`accepted`（write 返回）、`sumWritten`（Σ bytesWritten）、
-`cbCount`（回调次数）、`writeCallUs`（write 调用耗时）、`firstCbUs`（首确认延迟）、
-`drainUs`（排空耗时）、`echoMatch`（回环内容比对）。
+TXD↔RXD 短接即回环。`report-at` 可给多个，到点打 `PROGRESS` 行（用于大载荷确认块下界取证）。
+输出字段：`accepted`（write 返回；小于载荷长度会先打 `PARTIAL` 行，R-231）、`sumWritten`
+（Σ bytesWritten）、`cbCount`（回调次数）、`writeCallUs`（write 调用耗时，单列）、
+`firstCbUs` / `drainUs`（**均相对 write() 返回时刻**，R-227 基准）、`echoMatch`（回环比对）。
 
-## 2026-11-30 实测（CH340 COM3，详见 TS §6.1 第 5 条）
+## 2026-11-30 实测（CH340 COM3，详见 TS §6.1 第 4/5 条）
 
-| 场景 | 首确认/排空 | 理论线速 | 比值 |
+| 场景 | 首确认/排空（相对 write 返回） | 理论线速 | tail 反推 |
 |---|---|---|---|
-| 256B @115200 | 17.2~18.6 ms | 22.2 ms | ≈0.75 |
-| 256B @9600 | 201 ms | 266.7 ms | ≈0.75 |
-| 1024B @1200 | 8.02 s | 8.53 s | ≈0.94 |
-| 800B @1200 | 6.15 s | 6.67 s | ≈0.92 |
-| 1MB @9600 | 8 s 内零回调 | — | 首确认块 ≥ 7.7 KB |
+| 256B @115200 | 17.0~17.4 ms | 22.2 ms | ≈56~58 B |
+| 256B @9600 | 201.3 ms | 266.7 ms | ≈63 B |
+| 800B @1200 | 6.148 s | 6.67 s | ≈62 B |
+| 1024B @1200 | 8.020 s | 8.53 s | ≈61.6 B |
+| 1MB @9600 | `--report-at 8000` 与 20s 超时点均零回调（rx 7.6KB / 19.1KB）→ **首确认块 ≥ 19KB** | — | 检查点复现（R-228） |
 
-结论：确认 ≈ 递交完成（尾部约一个 FIFO 仍在片内）；`write()` 1 MB 全量接受（部分写真机不可达）；
-固定 5 s 看门狗在低波特率下误杀合法发送（R-215）。
+结论：**tail 恒定 ≈60 B = 一个 64 B USB 批量包在途**（非片内 FIFO；原 41 B 系首跑未扣
+write 耗时的产物，R-229）；drain ≈ (payload − 60) × 10 / baud，比值随 payload 变小而变小。
+`write()` 全量接受（1 MB 亦然）→ 部分写真机不可达；固定 5 s 看门狗在低波特率下误杀
+合法发送（1200 baud 误杀线 ≈650 B，R-215，已并入本轮截止）。
