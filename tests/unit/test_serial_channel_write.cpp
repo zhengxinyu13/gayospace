@@ -1,5 +1,5 @@
-// SerialChannel 写路径单测（第 52 轮后契约：§8.1 write()/roundSettled()；
-// 用例编号对应第 52 轮评审 §6 表 1~8，R-237/R-238 修正后的一次绿）。
+// SerialChannel 写路径单测（第 53 轮后契约：§8.1 write()/roundSettled()；
+// 用例编号对应第 52 轮评审 §6 表 1~8 + 第 53 轮 R-250/R-253 新增）。
 // 重连/状态机既有用例在 test_serial_channel.cpp，不在此重复。
 #include <catch2/catch_test_macros.hpp>
 
@@ -82,7 +82,7 @@ TEST_CASE("SerialChannel write failure: WriteFailed, pending zero (#5)", "[seria
     REQUIRE(channel.pendingWriteBytes() == 0); // 失败清场，pending 不加（R-208②）
 }
 
-TEST_CASE("SerialChannel reopen clears sticky flag, write succeeds again (#6, R-219)", "[serialchannel]")
+TEST_CASE("SerialChannel reopen clears sticky flag, write succeeds again (#6, R-219/R-256)", "[serialchannel]")
 {
     FakeTransport transport;
     SerialChannel channel(&transport);
@@ -91,7 +91,9 @@ TEST_CASE("SerialChannel reopen clears sticky flag, write succeeds again (#6, R-
     transport.m_writeFails = true;
     REQUIRE(channel.write("X") == WriteResult::WriteFailed);
 
-    // 重开成功路径必须调 resetFailure（R-219：粘滞标志唯一出口不是进程重启）
+    // R-256：契约场景是"写失败 → close() → open() 成功"（§8.1 接线义务）——
+    // close() 那条分支（清队列 + 归零）必须真的走到，直接 open() 覆盖不到它
+    channel.close();
     openConnected(transport, channel);
     transport.m_writeFails = false;
     REQUIRE(channel.write("fresh") == WriteResult::Accepted);
@@ -111,8 +113,9 @@ TEST_CASE("SerialChannel disconnect during round: Disconnected wins, even after 
     transport.simulateDisconnect();
     REQUIRE(channel.roundSettled() == RoundState::Disconnected);
 
-    // 断线后首次 write：不 drain（不污染粘滞标志），roundSettled 仍 Disconnected
-    REQUIRE(channel.write("NEW") == WriteResult::Accepted);
+    // 断线后首次 write：R-250 改契約——非 Connected 入队之前即返 NotConnected
+    // （不入队、无残留、重连后零补发），roundSettled 仍 Disconnected
+    REQUIRE(channel.write("NEW") == WriteResult::NotConnected);
     REQUIRE(channel.roundSettled() == RoundState::Disconnected);
     REQUIRE(channel.pendingWriteBytes() == 0); // 断线归零（R-176）
 }
@@ -132,4 +135,47 @@ TEST_CASE("SerialChannel close then late confirm is dropped (#8, R-193/R-176)", 
     transport.pumpRaw(5); // 归零后迟到的确认——一律丢弃，不得把 pending 推成负/复活
     REQUIRE(channel.pendingWriteBytes() == 0);
     REQUIRE(channel.roundSettled() != RoundState::Settled); // close 后未开轮（R-238）
+}
+
+TEST_CASE("SerialChannel bytes enqueued while disconnected are never sent after reconnect (R-250)", "[serialchannel]")
+{
+    FakeTransport transport;
+    SerialChannel channel(&transport);
+    openConnected(transport, channel);
+
+    // 断线 → 断线期间 write：入队之前即被拒（NotConnected），队列零残留
+    transport.simulateDisconnect();
+    REQUIRE(channel.write("ABC") == WriteResult::NotConnected);
+
+    // 重连成功（opened 路径：resetFailure + pending 归零 + roundActive=false）
+    REQUIRE(transport.open(gayospace::serial::SerialParams{}));
+    REQUIRE(channel.state() == SerialChannelState::Connected);
+
+    // 首拍 drain：残留字节一个都不发、不被接受（R-250：补发即错发，R-143）
+    transport.markRound();
+    REQUIRE(channel.drainOutbound() == 0);
+    REQUIRE(transport.acceptedSinceMark() == 0);
+    REQUIRE(channel.pendingWriteBytes() == 0);
+
+    // 之后正常 write：账本没被残留带歪（旧实现此处 accepted=6≠3 永不 Settled）
+    REQUIRE(channel.write("XYZ") == WriteResult::Accepted);
+    transport.pump(3);
+    REQUIRE(channel.roundSettled() == RoundState::Settled);
+    REQUIRE(channel.pendingWriteBytes() == 0);
+}
+
+TEST_CASE("SerialChannel write ends previous round: Settled then empty write returns to NotYet (R-253)", "[serialchannel]")
+{
+    FakeTransport transport;
+    SerialChannel channel(&transport);
+    openConnected(transport, channel);
+
+    REQUIRE(channel.write("0123456789") == WriteResult::Accepted);
+    transport.pump(10);
+    REQUIRE(channel.roundSettled() == RoundState::Settled);
+
+    // R-253：write() 隐含结束上一轮（轮的终点绑到下一次 write 的起点）——
+    // Settled 不是终态：不复位的话，随后的空 payload 仍读到上一轮的 Settled（假排空）
+    REQUIRE(channel.write(QByteArray()) == WriteResult::RejectedEmpty);
+    REQUIRE(channel.roundSettled() == RoundState::NotYet);
 }
