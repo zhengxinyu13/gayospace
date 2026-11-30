@@ -17,9 +17,12 @@ using namespace gayospace::serial::test;
 
 namespace {
 
-// 打开并断言进入 Connected（FakeTransport 同步 emit opened）
+// 打开并断言进入 Connected（FakeTransport 同步 emit opened）。
+// R-276：显式关自动重连——与 CLI send 实况一致（R-159：接线须 setAutoReconnect(false)）；
+// 默认 true 时断线走 Reconnecting（不关端口），矩阵照抄会测到 CLI 不会走的配置
 void openConnected(FakeTransport& transport, SerialChannel& channel)
 {
+    channel.setAutoReconnect(false);
     channel.open(gayospace::serial::SerialParams{});
     REQUIRE(transport.isOpen());
     REQUIRE(channel.state() == SerialChannelState::Connected);
@@ -63,11 +66,14 @@ TEST_CASE("SerialChannel write queue full: QueueFull (#4 R-242 enum dispatch)", 
 
     // 零接受让条目滞留队列（drain 每拍推进 0），64 次写满深度上限
     transport.m_writeReturnsZero = true;
+    transport.markRound();
     for (int i = 0; i < 64; ++i) {
         REQUIRE(channel.write(QByteArray(4, 'a')) == WriteResult::Accepted);
     }
+    transport.markRound(); // R-279：从打满之后起算——断言"满 ≠ 失败态"的真判据
     REQUIRE(channel.write(QByteArray(4, 'b')) == WriteResult::QueueFull);
-    // 满 ≠ 失败态：粘滞标志未置，判据只停在 NotYet（若误报 WriteFailed 此处即红）
+    REQUIRE(transport.acceptedSinceMark() == 0); // 被拒的字节一个都没进传输
+    // 满 ≠ 失败态：粘滞标志未置（若误报 WriteFailed 此处即红）
     REQUIRE(channel.roundSettled() == RoundState::NotYet);
 }
 
@@ -113,6 +119,10 @@ TEST_CASE("SerialChannel disconnect during round: Disconnected wins, even after 
     // 顺序钉死 Disconnected 在前（R-237：WriteFailed 在前会把 DoD ③ 文案堵死）
     transport.simulateDisconnect();
     REQUIRE(channel.roundSettled() == RoundState::Disconnected);
+    // R-276：autoReconnect=false（CLI 实况）下断线直达 Disconnected（不走 Reconnecting）。
+    // 不断言 m_closeCount：simulateDisconnect 先置 m_open=false，通道回落的
+    // transport->close() 被 R-185 早退吞掉（no-op，与真实 QSerialPort 语义一致）
+    REQUIRE(channel.state() == SerialChannelState::Disconnected);
 
     // 断线后首次 write：R-250 改契約——非 Connected 入队之前即返 NotConnected
     // （不入队、无残留、重连后零补发），roundSettled 仍 Disconnected

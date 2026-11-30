@@ -1,6 +1,6 @@
 // SendQueue 单测（批次③ §6.1 第 4 条 / §8.1 发送队列；R-181 结构约束）。
 // 五断言组中队列层的部分：续写不重发三断言、断线即清、重连不补发；
-// 看门狗/双截止是时间行为，归 SendSession（假时钟）用例，不在此处。
+// 时间行为（每轮截止/轮间隔/Ctrl+C）归 SendSession（假时钟）用例，不在此处（R-272）。
 #include <catch2/catch_test_macros.hpp>
 
 #include <QByteArray>
