@@ -70,7 +70,9 @@ public:
         }
         // R-191：m_writeCalls 语义统一 = "已打开状态下的 writeBytes 调用序列"——
         // 两条零接受路径（m_writeReturnsZero / m_writeAcceptLimit=0）原一个记一个不记，
-        // 看门狗用例与部分写边界用例看到的序列口径不同，断言易踩空；!m_open 早退不记（未触达写路径）
+        // 看门狗用例与部分写边界用例看到的序列口径不同，断言易踩空；!m_open 早退不记（未触达写路径）。
+        // R-225：失败调用（m_writeFails → 返 -1）同样记录在序列中——续写/重发判据需要
+        // 看到失败前的那次入参，"只记成功调用"会让 back() 断言踩到更早的一条
         m_writeCalls.append(data);
         if (m_writeFails) {
             return -1;
@@ -123,7 +125,9 @@ public:
 
     // ---- 写推进面（批次③ SendQueue 排空用例）----
     bool m_writeReturnsZero = false;    // writeBytes 恒返 0（零进展注入，R-142）
-    qint64 m_writeAcceptLimit = -1;     // 部分写注入（R-166）：-1 = 全收；>=0 = 每次最多接受 n 字节
+    // R-225：用例以 kAcceptAll 表达"全收"，替代魔数 -1（读起来像错误码）
+    static constexpr qint64 kAcceptAll = -1;
+    qint64 m_writeAcceptLimit = kAcceptAll; // 部分写注入（R-166）：kAcceptAll = 全收；>=0 = 每次最多接受 n 字节
     qint64 m_pendingWrittenBytes = 0;   // 已写但未确认的字节
     qint64 m_bytesWrittenTotal = 0;     // 累计已确认字节
     QList<QByteArray> m_writeCalls;     // 逐次入参（R-178：续写/重发判据——第二次入参必须

@@ -103,10 +103,27 @@ TEST_CASE("SendQueue zero accept: no progress, no busy loop", "[sendqueue]")
     REQUIRE_FALSE(queue.empty());
     REQUIRE(transport.m_writeCalls.size() == 1);
 
-    transport.m_writeAcceptLimit = -1; // 先恢复全收：此时"返 0"只能来自下面那个注入面（R-210——两面对同一载荷同返 0 时第二段无独立信息量）
+    transport.m_writeAcceptLimit = FakeTransport::kAcceptAll; // 先恢复全收：此时"返 0"只能来自下面那个注入面（R-210——两面对同一载荷同返 0 时第二段无独立信息量）
     transport.m_writeReturnsZero = true; // 恒返 0（看门狗用例注入面，R-142）
     REQUIRE(queue.drain() == 0);
     REQUIRE(queue.unwrittenBytes() == 4);
+}
+
+TEST_CASE("SendQueue depth/empty with in-flight entry (R-223)", "[sendqueue]")
+{
+    FakeTransport transport;
+    SendQueue queue(&transport);
+    REQUIRE(transport.open(gayospace::serial::SerialParams{}));
+
+    // depth() 的在飞分支（m_current 非空 +1）此前零用例覆盖：
+    // 条目已被取出待写（pending → current），尚未写出任何字节
+    transport.m_writeReturnsZero = true;
+    REQUIRE(queue.enqueue("DATA"));
+    REQUIRE(queue.drain() == 0);
+    REQUIRE(transport.m_writeCalls.size() == 1); // 条目已取出交到写路径
+    REQUIRE(queue.depth() == 1);                 // 在飞条目仍占深度名额
+    REQUIRE_FALSE(queue.empty());                // empty 看两个容器，不单独判游标
+    REQUIRE(queue.unwrittenBytes() == 4);        // 游标 0，字节全在
 }
 
 TEST_CASE("SendQueue write failure: clear queue and set failed flag", "[sendqueue]")
