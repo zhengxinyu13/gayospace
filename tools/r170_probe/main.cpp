@@ -16,8 +16,18 @@ int main(int argc, char* argv[]) {
     const qint64 baud = app.arguments().value(2, QStringLiteral("115200")).toLongLong();
     const int payloadSize = app.arguments().value(3, QStringLiteral("256")).toInt();
     QList<qint64> reportAt; // R-228：到点打 PROGRESS 行，让"确认块下界"这类数据可复现
-    for (int i = 4; i < app.arguments().size(); ++i)
-        reportAt.append(app.arguments().at(i).toLongLong());
+    qint64 timeoutMs = 20000; // R-244：默认 20s；大载荷排空（如 1MB@9600 ≈1090s）需显式放宽
+    for (int i = 4; i < app.arguments().size(); ++i) {
+        const QString a = app.arguments().at(i);
+        if (a == QStringLiteral("--report-at")) {
+            continue; // 前缀 token 仅作可读性，数值取下一个参数
+        }
+        if (a.startsWith(QStringLiteral("--timeout="))) {
+            timeoutMs = a.mid(10).toLongLong();
+        } else {
+            reportAt.append(a.toLongLong());
+        }
+    }
 
     QByteArray payload;
     for (int i = 0; i < payloadSize; ++i)
@@ -95,7 +105,7 @@ int main(int argc, char* argv[]) {
         }
     });
 
-    QTimer::singleShot(20000, [&]() {
+    QTimer::singleShot(timeoutMs, [&]() {
         std::printf("TIMEOUT port=%s baud=%lld accepted=%lld sumWritten=%lld cbCount=%d "
                     "drainUs=%lld rxBytes=%lld\n",
                     portName.toUtf8().constData(), baud, accepted, sumWritten, cbCount,
