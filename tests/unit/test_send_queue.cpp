@@ -11,10 +11,6 @@
 using gayospace::serial::SendQueue;
 using namespace gayospace::serial::test;
 
-namespace {
-
-} // namespace
-
 TEST_CASE("SendQueue enqueue/unwrittenBytes/drain basic flow", "[sendqueue]")
 {
     FakeTransport transport;
@@ -107,6 +103,7 @@ TEST_CASE("SendQueue zero accept: no progress, no busy loop", "[sendqueue]")
     REQUIRE_FALSE(queue.empty());
     REQUIRE(transport.m_writeCalls.size() == 1);
 
+    transport.m_writeAcceptLimit = -1; // 先恢复全收：此时"返 0"只能来自下面那个注入面（R-210——两面对同一载荷同返 0 时第二段无独立信息量）
     transport.m_writeReturnsZero = true; // 恒返 0（看门狗用例注入面，R-142）
     REQUIRE(queue.drain() == 0);
     REQUIRE(queue.unwrittenBytes() == 4);
@@ -172,6 +169,11 @@ TEST_CASE("SendQueue failure flag sticks across clear, reset only via resetFailu
     REQUIRE_FALSE(queue.writeFailed()); // 仅显式 reset（重开路径）解除
     REQUIRE(queue.enqueue("fresh"));    // 解除后可正常入队
     REQUIRE(queue.unwrittenBytes() == 5);
+    // R-209：reset 后必须证到"能写"而非仅"能入队"——若只测 enqueue，
+    // GUI 漏调 resetFailure 的表现（拔一次线后所有发送都失败、报错指向写失败的假象）抓不住
+    transport.m_writeFails = false;
+    REQUIRE(queue.drain() == 5);
+    REQUIRE(transport.m_writeCalls.back() == "fresh");
 }
 
 TEST_CASE("SendQueue clear: drop on disconnect, no resend after reconnect (R-143/R-181)", "[sendqueue]")
