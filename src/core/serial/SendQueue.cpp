@@ -14,19 +14,19 @@ SendQueue::SendQueue(ISerialTransport* transport)
         "transport must not be null (debug check; release relies on caller contract)");
 }
 
-bool SendQueue::enqueue(const QByteArray& payload)
+SendQueue::EnqueueResult SendQueue::tryEnqueue(const QByteArray& payload)
 {
     if (payload.isEmpty()) {
-        return false;
+        return EnqueueResult::Empty;
     }
     if (depth() >= kMaxDepth) {
-        return false;
+        return EnqueueResult::Full;
     }
     if (m_writeFailed) {
-        return false; // R-197：失败态拒绝——返 true = "收下了，永不发"
+        return EnqueueResult::Failed; // R-197：失败态拒绝——Ok = "收下了，永不发"
     }
     m_pending.append(payload);
-    return true;
+    return EnqueueResult::Ok;
 }
 
 qint64 SendQueue::unwrittenBytes() const

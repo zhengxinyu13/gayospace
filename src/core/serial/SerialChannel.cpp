@@ -5,11 +5,18 @@ namespace gayospace::serial {
 SerialChannel::SerialChannel(ISerialTransport* transport, QObject* parent)
     : QObject(parent)
     , m_transport(transport)
+    , m_sendQueue(transport)
 {
     Q_ASSERT(m_transport != nullptr);
 
     connect(m_transport, &ISerialTransport::opened, this, [this]() {
         m_attempt = 0;
+        // R-219：open 成功（含自动重连成功）解除粘滞失败标志——粘滞的是"同一次
+        // 连接"，重连成功即新连接；R-243：GUI 侧据此在重开后恢复发送可用。
+        m_sendQueue.resetFailure();
+        // R-176 三处归零之一（open 成功）：幽灵"待发"值不得跨连接存活。
+        m_pendingWrittenBytes = 0;
+        m_roundActive = false;
         setState(SerialChannelState::Connected);
         if (m_wasReconnecting) {
             m_wasReconnecting = false;
@@ -19,6 +26,7 @@ SerialChannel::SerialChannel(ISerialTransport* transport, QObject* parent)
 
     connect(m_transport, &ISerialTransport::errorOccurred, this, &SerialChannel::handleTransportError);
     connect(m_transport, &ISerialTransport::closed, this, &SerialChannel::handleTransportClosed);
+    connect(m_transport, &ISerialTransport::bytesWritten, this, &SerialChannel::onWriteConfirmed);
     connect(m_transport, &ISerialTransport::bytesReceived, this, &SerialChannel::bytesReceived);
 }
 
@@ -57,6 +65,10 @@ void SerialChannel::close()
     m_attempt = 0;
     m_wasReconnecting = false;
     setState(SerialChannelState::Disconnected);
+    // R-176 三处归零之一（close）；R-143：用户关闭同样清队列（不补发）。
+    m_pendingWrittenBytes = 0;
+    m_roundActive = false;
+    m_sendQueue.clear();
     m_transport->close();
 }
 
@@ -147,6 +159,13 @@ void SerialChannel::handleTransportError(SerialErrorKind kind, const QString& me
 
 void SerialChannel::handleTransportClosed()
 {
+    // R-143：Connected 态丢失 → 发送队列立即清空（重连成功后不补发，设备侧
+    // 状态未知，补发即错发）；R-176 三处归零之一（closed）：未确认字节随断线蒸发，
+    // 不归零则重连后 pending 恒非负残值（R-176 同源）；轮次记账一并失效。
+    m_pendingWrittenBytes = 0;
+    m_roundActive = false;
+    m_sendQueue.clear();
+
     // 传输层 closed 与 errorOccurred 常成对到达（如 ResourceError）。
     // 断开迁移以 errorOccurred 为主路径；这里只在 error 未触发迁移时兜底，
     // 保证"设备消失但无错误码"的场景同样进入重连。
@@ -155,6 +174,93 @@ void SerialChannel::handleTransportClosed()
     } else if (m_state == SerialChannelState::Connected) {
         setState(SerialChannelState::Disconnected);
     }
+}
+
+WriteResult SerialChannel::write(const QByteArray& payload)
+{
+    // R-242：判据单一权威在 SendQueue::tryEnqueue，通道只做 1:1 映射
+    const auto r = m_sendQueue.tryEnqueue(payload);
+    if (r == SendQueue::EnqueueResult::Empty) {
+        return WriteResult::RejectedEmpty;
+    }
+    if (r == SendQueue::EnqueueResult::Full) {
+        return WriteResult::QueueFull;
+    }
+    if (r == SendQueue::EnqueueResult::Failed) {
+        return WriteResult::WriteFailed;
+    }
+
+    // R-238：beginRound 仅在 Accepted 分支——空 payload 若也置 m_roundExpected=0，
+    // roundSettled() 的 0==0 会判 Settled（零字节假排空，R-195 同族）
+    beginRound(payload.size());
+
+    // R-237：非 Connected 不 drain——writeBytes 返 -1 会置粘滞 writeFailed，
+    // 把真因"断线"顶掉（DoD ③ 要求 connection lost，不是 write failed）。
+    // R-207：Connected 下同步 drain（同一栈内，不依赖确认信号驱动）。
+    if (m_state == SerialChannelState::Connected && drainOutbound() < 0) {
+        // R-218 映射表：WriteFailed 不进等待循环（否则参数错被等到截止、
+        // 文案变成 drain timed out，R-221 的文案区分当场作废）
+        return WriteResult::WriteFailed;
+    }
+    return WriteResult::Accepted;
+}
+
+qint64 SerialChannel::drainOutbound()
+{
+    // R-237：非 Connected 不写（写了必返 -1 污染粘滞标志）；返回 0 让"每拍 drain"
+    // 的调用方幂等空转，不产生假失败
+    if (m_state != SerialChannelState::Connected) {
+        return 0;
+    }
+    const qint64 acc = m_sendQueue.drain();
+    if (acc < 0) {
+        return -1; // 失败清场：pending 与本轮记账都不加（R-208②：-1 不计入）
+    }
+    m_roundAccepted += acc;       // R-208②：只累计 drain() >= 0 的部分
+    m_pendingWrittenBytes += acc; // R-181②：pending 单一权威在此（接受 += n）
+    return acc;
+}
+
+void SerialChannel::beginRound(qint64 expected)
+{
+    m_roundExpected = expected; // R-208①：每轮 enqueue（即 write）前复位
+    m_roundAccepted = 0;
+    m_roundActive = true;
+}
+
+RoundState SerialChannel::roundSettled() const
+{
+    // 判据顺序钉死（R-237 修正：Disconnected 在前——写错误不拆连接（R-198），
+    // WriteFailed 与 Disconnected 同时成立时真因只能是断线；若 WriteFailed 在前，
+    // 等待循环每拍 drain 会把断线报成 write failed，DoD ③/⑤ 与 R-221 互斥全作废。
+    // 原顺序唯一的顾虑"拔线后队列空返 Settled"由 ① 排除，不依赖顺序）
+    if (m_state != SerialChannelState::Connected) {
+        return RoundState::Disconnected;
+    }
+    if (m_sendQueue.writeFailed()) {
+        // 粘滞标志（R-198①）：兼作"上一轮失败后尚未 resetFailure"的闸门（R-214）
+        return RoundState::WriteFailed;
+    }
+    // R-238：未开轮（空 payload 被拒 / 从未 write）不得判 Settled（0==0 假排空）
+    if (!m_roundActive || m_roundExpected <= 0) {
+        return RoundState::NotYet;
+    }
+    // 五合一定式（TS §6.1 第 5 条）：主判据保留 ==（R-208③ 复位 bug 探测器）
+    if (m_roundAccepted == m_roundExpected && m_sendQueue.empty()
+        && m_pendingWrittenBytes <= 0) {
+        return RoundState::Settled;
+    }
+    return RoundState::NotYet;
+}
+
+void SerialChannel::onWriteConfirmed(qint64 n)
+{
+    // R-193：归零（open 成功/close/closed）后迟到的确认一律丢弃——不得参与后续
+    // 计算（clamp 下溢会把口径漂移掩盖掉；此处 <=0 早退即"整段丢弃"单选）
+    if (m_pendingWrittenBytes <= 0) {
+        return;
+    }
+    m_pendingWrittenBytes -= qMin(n, m_pendingWrittenBytes);
 }
 
 } // namespace gayospace::serial

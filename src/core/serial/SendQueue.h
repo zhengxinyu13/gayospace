@@ -29,11 +29,15 @@ public:
     // 不持有所有权：transport 生命周期由持有方（SerialChannel）管理。
     explicit SendQueue(ISerialTransport* transport);
 
-    // 入队。payload 为空拒绝（encodeSendPayload 失败时 bytes 为空，R-144 上游
-    // 已挡，此处兜底防静默零字节条目）；深度达 kMaxDepth 拒绝（§8.1：超出拒绝）；
-    // **失败态拒绝**（R-197：drain 返 -1 后未 resetFailure 前，返 true = "收下了
-    // 永不发"，调用方会误信"已入队、会发"，GUI 侧错误还会被错报成"队列满"）。
-    [[nodiscard]] bool enqueue(const QByteArray& payload);
+    // 入队判据的区分结果（R-242）：SerialChannel::write() 的四值 WriteResult 与本枚举
+    // 1:1 映射——禁止在通道层复刻 enqueue 的三条判据（两处各算必漂移，R-181②/R-206② 同型）。
+    enum class EnqueueResult { Ok, Empty, Full, Failed };
+    [[nodiscard]] EnqueueResult tryEnqueue(const QByteArray& payload);
+    // bool 薄包装：既有 7 组 SendQueue 用例与 GUI 语义继续使用，零改动（R-242）。
+    [[nodiscard]] bool enqueue(const QByteArray& payload)
+    {
+        return tryEnqueue(payload) == EnqueueResult::Ok;
+    }
 
     // 尚未交给传输层的字节 = 各条目长度和 − 当前条目已写游标（R-206① 更名，
     // 与 SerialChannel::pendingWriteBytes()（接受−确认）语义正交、防看错）。
