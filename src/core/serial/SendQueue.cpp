@@ -55,7 +55,11 @@ bool SendQueue::empty() const
 qint64 SendQueue::drain()
 {
     if (m_writeFailed) {
-        return -1; // 失败态未经 resetFailure() 不得继续写（R-197/R-198①：粘滞到重开）
+        // R-197/R-198①：失败态未经 resetFailure() 不得继续写（粘滞到重开）。
+        // R-257：重复调用同返 -1（每拍 drainOutbound 都会看到 -1）——调用方
+        // 判定失败必须先看 roundSettled()（判据在先，R-237 骨架），
+        // 禁止"if (drainOutbound() < 0) → 报错"式写法（每拍重复报一次）。
+        return -1;
     }
 
     qint64 acceptedTotal = 0;

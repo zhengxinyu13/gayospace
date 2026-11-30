@@ -24,9 +24,12 @@ namespace gayospace::serial {
 
 enum class SerialChannelState { Disconnected, Connected, Reconnecting, Failed };
 
-// write() 的返回值（R-218，2026-11-30 拍板四值不可合并——枚举的全部价值就是把
-// enqueue 的三条 false 拆开；空 payload 是二道闸，触发时必须可辨）。
-enum class WriteResult { Accepted, RejectedEmpty, QueueFull, WriteFailed };
+// write() 的返回值（R-218，2026-11-30 拍板不可合并——枚举的全部价值就是把
+// enqueue 的三条 false 拆开；空 payload 是二道闸，触发时必须可辨。
+// R-250，2026-11-30 变更批准（Grayson 第 53 轮评审"建议 b 为主"）：增第五值
+// NotConnected——非 Connected 在入队之前即返回，不入队、无残留，重连后零补发
+// （补发即错发，R-143）；它是唯一不由 SendQueue 判据产生的拒绝值）。
+enum class WriteResult { Accepted, RejectedEmpty, QueueFull, WriteFailed, NotConnected };
 
 // 每轮排空判据的收敛结果（R-217 方案 A：判据与数据同处通道，SendSession 只消费枚举）。
 enum class RoundState { NotYet, Settled, WriteFailed, Disconnected };
@@ -59,10 +62,14 @@ public:
 
     // ---- 写路径（批次③：R-125 下沉；契约见 TS §8.1）----
 
-    // 唯一写入口（R-125/R-207）：enqueue + 同步 drain（同一栈内，不依赖确认信号驱动）。
-    // 返回值四值枚举（R-218）；非 Accepted 一律不进等待循环。
-    // R-237：非 Connected 时跳过 drain（写会返 -1 污染粘滞标志，把真因"断线"
-    // 顶掉——roundSettled() 的 Disconnected 判据会被短路成 WriteFailed，DoD ③ 文案堵死）。
+    // 唯一写入口（R-125/R-207）。契约（R-255 修订）：入队 →（仅 Accepted）开轮 →
+    //（仅 Connected）同步 drain。
+    // R-250：非 Connected 在入队之前即返 NotConnected——断线期间入队的字节会在
+    // 重连后被 drain 补发（错发）且计入下一轮账本使 == 判据恒假，故不入队。
+    // R-253：write() 隐含结束上一轮（首行 m_roundActive=false）——Settled 不是终态，
+    // 调用方判排空须在两次 write() 之间完成；上一轮未排空就 write() 属调用方违约
+    //（逐轮串行契约，旧条目会把 accepted 顶到 > expected 永不 Settled）。
+    // 返回值五值枚举（R-218 + R-250）；非 Accepted 一律不进等待循环。
     [[nodiscard]] WriteResult write(const QByteArray& payload);
 
     // 等待循环每拍调用（R-220"每拍都要 drain"，R-237 改为判据在先、本函数随时可调）：
@@ -74,8 +81,9 @@ public:
     // 归零后迟到的 bytesWritten 一律丢弃 R-193）。
     [[nodiscard]] qint64 pendingWriteBytes() const { return m_pendingWrittenBytes; }
 
-    // 五合一排空判据（TS §6.1 第 5 条 R-186/R-195 定式 + R-237/R-238 修正）。
-    // 顺序钉死：Disconnected → WriteFailed → Settled → NotYet（判据序见 .cpp）。
+    // 五合一排空判据（TS §6.1 第 5 条 R-186/R-195 定式 + R-237/R-238/R-259 修正）。
+    // 顺序钉死：Disconnected → WriteFailed → 未开轮 NotYet（R-238，夹在 ②③ 之间）
+    // → Settled → NotYet（判据序见 .cpp）。
     [[nodiscard]] RoundState roundSettled() const;
 
 signals:

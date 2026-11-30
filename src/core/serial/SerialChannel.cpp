@@ -178,6 +178,17 @@ void SerialChannel::handleTransportClosed()
 
 WriteResult SerialChannel::write(const QByteArray& payload)
 {
+    // R-253：write() 隐含结束上一轮——Settled 不是终态，轮的终点绑到下一次
+    // write 的起点（不复位的话，Settled 后 write("")/QueueFull 仍读到上一轮假排空）
+    m_roundActive = false;
+
+    // R-250：非 Connected 在入队之前即返——不入队、无残留，重连成功后不会被
+    // drain 补发（补发即错发，R-143），也不会把残留字节计入下一轮 m_roundAccepted
+    // 使 == 判据恒假、把"断线期间入队"误报成 drain timed out
+    if (m_state != SerialChannelState::Connected) {
+        return WriteResult::NotConnected;
+    }
+
     // R-242：判据单一权威在 SendQueue::tryEnqueue，通道只做 1:1 映射
     const auto r = m_sendQueue.tryEnqueue(payload);
     if (r == SendQueue::EnqueueResult::Empty) {
@@ -194,10 +205,9 @@ WriteResult SerialChannel::write(const QByteArray& payload)
     // roundSettled() 的 0==0 会判 Settled（零字节假排空，R-195 同族）
     beginRound(payload.size());
 
-    // R-237：非 Connected 不 drain——writeBytes 返 -1 会置粘滞 writeFailed，
-    // 把真因"断线"顶掉（DoD ③ 要求 connection lost，不是 write failed）。
     // R-207：Connected 下同步 drain（同一栈内，不依赖确认信号驱动）。
-    if (m_state == SerialChannelState::Connected && drainOutbound() < 0) {
+    // （R-237 的"非 Connected 不 drain"已由上方 NotConnected 早退天然保证）
+    if (drainOutbound() < 0) {
         // R-218 映射表：WriteFailed 不进等待循环（否则参数错被等到截止、
         // 文案变成 drain timed out，R-221 的文案区分当场作废）
         return WriteResult::WriteFailed;
