@@ -19,11 +19,15 @@ int main(int argc, char* argv[]) {
     qint64 timeoutMs = 20000; // R-244：默认 20s；大载荷排空（如 1MB@9600 ≈1090s）需显式放宽
     for (int i = 4; i < app.arguments().size(); ++i) {
         const QString a = app.arguments().at(i);
-        if (a == QStringLiteral("--report-at")) {
-            continue; // 前缀 token 仅作可读性，数值取下一个参数
-        }
-        if (a.startsWith(QStringLiteral("--timeout="))) {
-            timeoutMs = a.mid(10).toLongLong();
+        // R-258：先判 "--" 前缀再分流——裸 "--timeout"（无 =）落进 reportAt 会
+        // toLongLong()==0 立刻打 PROGRESS t=0（--report-at 前缀 bug 换参数名复发）
+        if (a.startsWith(QStringLiteral("--"))) {
+            if (a.startsWith(QStringLiteral("--timeout="))) {
+                timeoutMs = a.mid(10).toLongLong();
+            } else if (a != QStringLiteral("--report-at")) { // 前缀 token 仅作可读性
+                std::fprintf(stderr, "unknown option: %s\n", qUtf8Printable(a));
+                return 2;
+            }
         } else {
             reportAt.append(a.toLongLong());
         }
