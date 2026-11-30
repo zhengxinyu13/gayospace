@@ -217,8 +217,10 @@ WriteResult SerialChannel::write(const QByteArray& payload)
 
 qint64 SerialChannel::drainOutbound()
 {
-    // R-237：非 Connected 不写（写了必返 -1 污染粘滞标志）；返回 0 让"每拍 drain"
-    // 的调用方幂等空转，不产生假失败
+    // R-237/R-270：非 Connected 不写（写了必返 -1 污染粘滞标志）。R-250 之后此前置
+    // 已是**防御性**冗余——非 Connected 时队列必空（closed() 清、write() 早退不入队），
+    // 没有它也会返 0；保留作最后一道闸，勿把它当成某条行为的唯一闸门来写用例。
+    // 返回 0 让"每拍 drain"的调用方幂等空转，不产生假失败
     if (m_state != SerialChannelState::Connected) {
         return 0;
     }

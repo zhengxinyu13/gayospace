@@ -38,6 +38,10 @@ signals:
     // payload 已交给 OS，不保证设备侧收到）。SerialChannel::pendingWriteBytes()
     // 的对账输入（接受−确认；见 TS §6.1 第 5 条，R-200：对账权威在 SerialChannel，
     // R-181②——SendQueue 只持条目+游标，不得拿它做排空判定）。
+    // **实现契约（R-264）：必须异步派发**——若在 writeBytes() 内同步 emit，
+    // 确认会命中 onWriteConfirmed 的 `pending<=0` 早退被吞（记账在 drain 返回之后），
+    // pending 永久停在 acc、该轮永不 Settled。QSerialPort 由 notifier 在事件循环
+    // 派发（天然满足）；fake 用 pump()/pumpRaw() 显式调用，同样不得在 writeBytes 内发。
     void bytesWritten(qint64 bytes);
     // 连接已断开（传输层视角：拔线/设备消失/被抢占）。
     void closed();

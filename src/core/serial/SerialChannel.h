@@ -62,8 +62,9 @@ public:
 
     // ---- 写路径（批次③：R-125 下沉；契约见 TS §8.1）----
 
-    // 唯一写入口（R-125/R-207）。契约（R-255 修订）：入队 →（仅 Accepted）开轮 →
-    //（仅 Connected）同步 drain。
+    // 唯一写入口（R-125/R-207）。契约（R-255；R-268 修订第三段）：入队 →（仅 Accepted）
+    // 开轮 → 同步 drain——非 Connected 已被 NotConnected 早退挡在入队之前，
+    // drain 调用处没有第二道 gate，勿按"（仅 Connected）drain"去找。
     // R-250：非 Connected 在入队之前即返 NotConnected——断线期间入队的字节会在
     // 重连后被 drain 补发（错发）且计入下一轮账本使 == 判据恒假，故不入队。
     // R-253：write() 隐含结束上一轮（首行 m_roundActive=false）——Settled 不是终态，
@@ -78,7 +79,8 @@ public:
     [[nodiscard]] qint64 drainOutbound();
 
     // 已接受 − 已确认（R-167/R-176：增量记账，open 成功/close/closed 三处归零，
-    // 归零后迟到的 bytesWritten 一律丢弃 R-193）。
+    // pending<=0 期间到达的确认丢弃——R-193/R-254 收窄口径，同线程亲和为前提，
+    // 完整契约见 TS §8.1，勿按"一律丢弃"的旧口径理解）。
     [[nodiscard]] qint64 pendingWriteBytes() const { return m_pendingWrittenBytes; }
 
     // 五合一排空判据（TS §6.1 第 5 条 R-186/R-195 定式 + R-237/R-238/R-259 修正）。
