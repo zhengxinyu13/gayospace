@@ -140,10 +140,17 @@ public:
                                         //   均不清零（对齐 m_bytesWrittenTotal 的处理）
     // R-230：多轮用例禁用 m_bytesAcceptedTotal 断言"本轮发了多少"——它是跨会话累计量，
     // 第 2 轮断言 == 10 必然写成 == 20，把 R-208 专门防的"复位点漏写"盖章通过。
-    // 每轮入队前 markRound()，断言 acceptedSinceMark()。
-    void markRound() { m_bytesAcceptedSinceMark = m_bytesAcceptedTotal; }
+    // 每轮入队前 markRound()，断言 acceptedSinceMark() / confirmedSinceMark()（R-248：
+    // 已确认侧同样跨会话累计，"本轮确认了 N 字节"类断言必须走 mark，否则踩同一坑）。
+    void markRound()
+    {
+        m_bytesAcceptedSinceMark = m_bytesAcceptedTotal;
+        m_bytesConfirmedSinceMark = m_bytesWrittenTotal;
+    }
     qint64 acceptedSinceMark() const { return m_bytesAcceptedTotal - m_bytesAcceptedSinceMark; }
+    qint64 confirmedSinceMark() const { return m_bytesWrittenTotal - m_bytesConfirmedSinceMark; }
     qint64 m_bytesAcceptedSinceMark = 0;
+    qint64 m_bytesConfirmedSinceMark = 0;
 
     // 手动推进：确认 n 字节已被系统收走 → 发 bytesWritten(n)（n 超出 pending 时截断）。
     // R-172：本函数是同步 emit——SendQueue 槽在本调用栈内重入执行，与真实 Qt 的

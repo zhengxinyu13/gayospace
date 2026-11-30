@@ -6,6 +6,7 @@ add_executable(gayospace-tests-core
     test_serial_params.cpp
     test_serial_reconnect_policy.cpp
     test_serial_channel.cpp
+    test_serial_channel_write.cpp
     test_qserial_transport.cpp
     test_spsc_ring.cpp
     test_channel_store.cpp
