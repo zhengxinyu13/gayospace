@@ -85,30 +85,29 @@ TEST_CASE("[sendsession][B] write failed exits 3", "[sendsession][B]")
     REQUIRE(err.contains(QStringLiteral("sent 0 of 1 rounds")));
 }
 
-// ---- C：部分写停滞——载具 m_writeCalls 增量 = 拍数（R-288）----
-TEST_CASE("[sendsession][C] stalled partial write observed via m_writeCalls", "[sendsession][C]")
+// ---- C：零接受停滞——观测载具 = m_writeCalls 增量 = 拍数（R-288）----
+TEST_CASE("[sendsession][C] stalled zero-accept write tracked via m_writeCalls", "[sendsession][C]")
 {
     Harness h;
-    h.transport.m_writeAcceptLimit = 4;
+    // R-191：零接受注入面之二（m_writeAcceptLimit = 0）——limit > 0 的部分接受会被
+    // drain() 单拍内追平（accept > 0 不 break），只有零接受才形成跨拍停滞
+    h.transport.m_writeAcceptLimit = 0;
     SendSession s(h.channel, QByteArrayLiteral("0123456789"), 1, 0);
-    REQUIRE(h.step(s, 0)); // 入队：内部同步 drain 接受 4（call #1）
+    REQUIRE(h.step(s, 0)); // 入队：write 内部 drain（call #1，接受 0）+ 拍末 drain（call #2）
     REQUIRE_FALSE(s.finished());
 
-    // 停滞期：writeBytes 恒返 0，每拍 drainOutbound()==0 且调用数 +1
-    h.transport.m_writeReturnsZero = true;
+    // 停滞期：每拍零进展；bare drainOutbound()==0 是恒真陷阱（纪律①），
+    // 可观测载具 = m_writeCalls 增量 = 拍数（R-288）
     REQUIRE(h.step(s, 1));
-    REQUIRE(h.channel.drainOutbound() == 0);
-    REQUIRE(h.transport.m_writeCalls.size() == 2); // 增量 = 拍数
+    REQUIRE(h.transport.m_writeCalls.size() == 3);
     REQUIRE_FALSE(s.finished());
     REQUIRE(h.step(s, 2));
-    REQUIRE(h.channel.drainOutbound() == 0);
-    REQUIRE(h.transport.m_writeCalls.size() == 3); // 增量 = 拍数
+    REQUIRE(h.transport.m_writeCalls.size() == 4); // 增量 = 拍数
     REQUIRE_FALSE(s.finished());
 
     // 解除停滞 + 确认追平 → 判成功
-    h.transport.m_writeReturnsZero = false;
     h.transport.m_writeAcceptLimit = FakeTransport::kAcceptAll;
-    REQUIRE(h.step(s, 3)); // drain 接受余下 6（call #4）
+    REQUIRE(h.step(s, 3)); // drain 全收 10（call #5）
     h.transport.pump(10);
     CliExitCode code = CliExitCode::Ok;
     QString err;
