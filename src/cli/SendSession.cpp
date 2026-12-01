@@ -106,7 +106,12 @@ bool SendSession::tick(qint64 nowMs, CliExitCode& exitCode, QString& error)
                 roundDeadline_ = roundDeadlineMs(payload_.size());
                 break;
             case serial::WriteResult::RejectedEmpty:
-                finishFail(QStringLiteral("empty payload"), CliExitCode::ArgError);
+                // 防御分支（不可达：SendCodec 校验期已拒空，R-128）。退 2 不走
+                // finishFail——参数错误不属三关键词、不带发送计数（R-295；
+                // ④ 接线注意：退 2 路径不要调 errorText()，参数文案归 CliOptions）
+                finished_ = true;
+                exitCode_ = CliExitCode::ArgError;
+                error_ = QStringLiteral("empty payload");
                 break;
             case serial::WriteResult::QueueFull:
                 finishFail(QStringLiteral("send queue full"), CliExitCode::SerialError);

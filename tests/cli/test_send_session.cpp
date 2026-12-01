@@ -155,7 +155,7 @@ TEST_CASE("[sendsession][E] deadline cleanup closes channel once", "[sendsession
     REQUIRE(err.contains(QStringLiteral("drain timed out after 1000 ms")));
     REQUIRE(err.contains(QStringLiteral("sent 0 of 1 rounds")));
     REQUIRE(h.transport.m_closeCount == 1); // R-261：超时清场 = close()
-    REQUIRE(h.transport.m_pendingWrittenBytes == 0);
+    // 残留清零证据已让位 E3（R-293）：本注入面下 pending 本就恒为 0，原 ==0 断言无分辨力
 }
 
 // ---- F：低波特率——1200 baud + 800 B，截止 13833 ms；未到不终结 ----
@@ -164,7 +164,7 @@ TEST_CASE("[sendsession][F] 1200baud 800B deadline is 13833ms", "[sendsession][F
     Harness h(1200);
     h.transport.m_writeReturnsZero = true;
     const QByteArray big(800, 'x');
-    SendSession s(h.channel, big, 1, 0);
+    SendSession s(h.channel, big, 1, 0, {});
     REQUIRE(h.step(s, 0));
     REQUIRE(h.step(s, 6200)); // 6.2 s 拍：未终结
     REQUIRE_FALSE(s.finished());
