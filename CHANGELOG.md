@@ -5,9 +5,11 @@
 
 ## [未发布]
 
-### CLI 端口占用提示统一实现（R-132，PR 待开；批准人：Grayson，第 59 轮评审建议按第 40 轮口径走独立分支）
+### CLI 端口占用提示统一实现（R-132，PR #25；批准人：Grayson，第 59 轮评审建议按第 40 轮口径走独立分支）
 
-- 2026-12-01 【变更】`formatOpenError(port, kind, detail)` 纯函数落地（cli-core，可单测）——TS:289"打不开端口注明可能被 GUI 或其他程序占用"契约的实现面：占用提示只在 `AccessDenied` 附带（其他错误类型下提示会误导排查方向）；`detail` 为空不产生空括号残迹。**capture 存量违约同笔补齐**（main.cpp 开口失败行改走同一实现，capture 文案会从"capture: cannot open port X (detail)"变为含占用提示的统一行——影响面：仅 stderr 文案，退出码不变）。4 条单测（红笔 b31896a → 绿笔）。④ send 接线将直接调用本函数（open 失败不得走会话兜底文案，R-299）。
+- 2026-12-01 【变更】`formatOpenError(port, kind, detail)` 纯函数落地（cli-core，可单测）——TS:289"打不开端口注明可能被 GUI 或其他程序占用"契约的实现面：占用提示只在 `AccessDenied` 附带（其他错误类型下提示会误导排查方向）；`detail` 为空不产生空括号残迹。**capture 存量违约同笔补齐**（main.cpp 开口失败行改走同一实现，capture 文案会从"capture: cannot open port X (detail)"变为含占用提示的统一行——影响面：仅 stderr 文案，退出码不变）。6 条单测（红笔 b31896a → 绿笔 0ab7ad6）。④ send 接线将直接调用本函数（open 失败不得走会话兜底文案，R-299）。
+- 2026-12-01 【变更】第 60 轮评审 R-301/R-302 修复（红笔 8bcd24e → 绿笔 13e5fb4，CI run 46641439404 双绿）：R-301（P1）——`userMessage(AccessDenied)` 去"（可能被 GUI 或其他程序占用）"括注改"端口被占用或权限不足"，占用提示唯一产出点收敛到 `formatOpenError`（原实现真机上提示打两遍、括号三层嵌套；夹具 detail 是英文串拦不住生产中文整句——回归锁用 count==1 直传真实链路形状，contains 对重复无感）；R-302——capture 开口失败行补 `"capture: "` 前缀，返回值不含命令前缀、由调用点拼。ctest 149→150。
+- 2026-12-01 【文档】TS:304（两参→三参实况）与 DoD ②（占用提示全串子串）两处文档侧修正随 PR #24 同步（跨 PR hunk 冲突，merge-tree 干跑实证）。
 
 ### CLI capture 主链合并（批次②，PR #17；批准人：Grayson，日期 2026-11-25）
 
