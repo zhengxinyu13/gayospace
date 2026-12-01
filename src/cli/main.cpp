@@ -23,6 +23,7 @@
 #include "cli/CaptureSession.h"
 #include "cli/CaptureWriter.h"
 #include "cli/CliOptions.h"
+#include "cli/FormatOpenError.h"
 #include "cli/PortLister.h"
 #include "gayospace_version.h"
 #include "pipeline/SpscRingBuffer.h"
@@ -96,8 +97,10 @@ int runCapture(QCoreApplication& app, const gayospace::cli::CliOptions& opts)
 
     // 初始打开失败 → 退出码 3（不自动重连，SerialChannel 契约）
     QString openError;
+    gayospace::serial::SerialErrorKind openKind = gayospace::serial::SerialErrorKind::None;
     QObject::connect(&channel, &gayospace::serial::SerialChannel::openFailed,
-        [&openError](gayospace::serial::SerialErrorKind, const QString& message) {
+        [&openError, &openKind](gayospace::serial::SerialErrorKind kind, const QString& message) {
+            openKind = kind;
             openError = message;
         });
 
@@ -118,11 +121,9 @@ int runCapture(QCoreApplication& app, const gayospace::cli::CliOptions& opts)
 
     channel.open(opts.toSerialParams());
     if (channel.state() != gayospace::serial::SerialChannelState::Connected) {
-        std::cerr << "capture: cannot open port " << opts.port.toStdString();
-        if (!openError.isEmpty()) {
-            std::cerr << " (" << openError.toStdString() << ")";
-        }
-        std::cerr << "\n";
+        // R-132：占用提示统一走 formatOpenError（与 send 共用同一实现，不各写一份）
+        std::cerr << gayospace::cli::formatOpenError(opts.port, openKind, openError).toStdString()
+                  << "\n";
         return static_cast<int>(gayospace::cli::CliExitCode::SerialError);
     }
 

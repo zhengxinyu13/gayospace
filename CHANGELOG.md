@@ -5,6 +5,10 @@
 
 ## [未发布]
 
+### CLI 端口占用提示统一实现（R-132，PR 待开；批准人：Grayson，第 59 轮评审建议按第 40 轮口径走独立分支）
+
+- 2026-12-01 【变更】`formatOpenError(port, kind, detail)` 纯函数落地（cli-core，可单测）——TS:289"打不开端口注明可能被 GUI 或其他程序占用"契约的实现面：占用提示只在 `AccessDenied` 附带（其他错误类型下提示会误导排查方向）；`detail` 为空不产生空括号残迹。**capture 存量违约同笔补齐**（main.cpp 开口失败行改走同一实现，capture 文案会从"capture: cannot open port X (detail)"变为含占用提示的统一行——影响面：仅 stderr 文案，退出码不变）。4 条单测（红笔 b31896a → 绿笔）。④ send 接线将直接调用本函数（open 失败不得走会话兜底文案，R-299）。
+
 ### CLI capture 主链合并（批次②，PR #17；批准人：Grayson，日期 2026-11-25）
 
 - 2026-11-25 【合并】feature/cli-capture → main 经 PR #17 合入（merge 10af3e5）；**main CI 全绿（run https://github.com/zhengxinyu13/gayospace/actions/runs/45588705278）**——CLI 批次②落地：`platform::replaceFile` 原子替换（R-103：Windows `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`，POSIX `rename`；platform 由 INTERFACE 改 STATIC 编译型库，Windows API 全部 `#ifdef _WIN32` 包裹）、`CaptureWriter` JSON/CSV 流式写（`<out>.tmp` 流式追加不全量驻留，finish 原子替换；`t_ms = round(idx×1000/rate)`，rate 缺省改 `t_index` 且 meta 省略 rate（R-106）；`rx_bytes = ringBytes + rxDropped` 组装点在 Writer（R-86）；RAII 析构防临时句柄泄漏）、`CaptureSession` 会话编排（单线程步进 tick = drain → store 增量读 → 落盘 → 停止判定，优先级 Ctrl+C > samples > duration；退出码映射 0/3/5/130，parse_errors 不降退出码（R-105））、`platform::Interrupt` 控制台中断收敛层（SetConsoleCtrlHandler / SIGINT+SIGTERM，callback 仅原子写）、cli/main.cpp capture 主链接线（QTimer 10ms 轮询单线程事件循环，不引 PipelineThread；SerialChannel 直连 ring；自动重连排程；Failed 终态 → 落盘 + 退出码 3）+ list-ports JSON 输出落地（TS §6:257，`PortLister::portsToJson`）。**JSON 语义裁决（第 33/34 轮 Grayson 批准）：通道值 NaN/±Inf 输出 `null`**（JSON 标准不允许 NaN 字面量，与 CSV 空字段对齐，TS §6 已补一行）。经三轮评审：第 34 轮 R-114（P2，list-ports TSV 违约改 JSON）/R-115（P2，三测试文件补 `<chrono>`）/R-116（P2，NaN→null 文档落地），第 35 轮 R-118（P2，VID/PID 有效性判断改 `hasVendorIdentifier()/hasProductIdentifier()`——quint16 恒 `!= -1` 恒真缺陷）/R-119（nit，ctest 数字 126→127），第 36 轮复评批准合并（R-120 nit：同行新旧数字并存——本条目已清，数字统一 127）。ctest dev **127** / core-only 99；真机冒烟退出码 0/0/3/2 符合契约。挂账：R-117（落盘背压物理丢帧静默，V2 三选一已在 TODO 池）。
