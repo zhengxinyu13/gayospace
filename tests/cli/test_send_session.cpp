@@ -1,9 +1,11 @@
 // SendSession 单测（批次③第二步；测试向量先行，红笔）。
 // 矩阵字母表 A~J 为唯一契约载体（TS-SW §6.1 第 5 条末尾；禁数字序号，R-281）。
 // 覆盖：A 写后未排空不得判成；B 写失败退 3；C 部分写停滞观测拍载具 = m_writeCalls 增量
-// （R-288）；D 半轮断线 sent 1 of 2；E 超时清场 close()（m_closeCount == 1）；F 低波特率
+// （R-288）；D 半轮断线 sent 1 of 2；E 超时清场 close()（m_closeCount == 1）；E2 第 2 轮
+// 截止量纲锁（起点非零，R-291）；E3 超时清残留（pending 非零先行，R-293）；F 低波特率
 // 截止 13833 ms；G 轮间 Ctrl+C；H 轮内 Ctrl+C 不 close()（R-286）；I 间隔起算点 = 观测拍
-// （R-287）；J stdout 行 + 泵计数；A′ 断线重连零补发（会话级）；D′ open 失败首拍终结。
+// （R-287）；J stdout 行 + 泵计数；K Ctrl+C 在已排空未观测窗口（N 以观测为准，R-292）；
+// A′ 断线重连零补发（会话级）；D′ open 失败首拍终结。
 // B′（Settled 非终态）/C′（连发两轮 Settled 判据）已在 test_serial_channel_write.cpp
 // 的 R-253/R-265 用例覆盖，不重复建置；C′ 的会话侧效果由 J（x2 连发）体现。
 // 驱动方式：假时钟逐拍 tick(nowMs += 拍距)，禁真 msleep。
@@ -61,10 +63,12 @@ struct Harness {
 TEST_CASE("[sendsession][A] write accepted without pump must not settle", "[sendsession][A]")
 {
     Harness h;
-    SendSession s(h.channel, QByteArrayLiteral("0123456789"), 1, 0);
+    SendSession s(h.channel, QByteArrayLiteral("0123456789"), 1, 0, {});
     REQUIRE(h.step(s, 0));
     REQUIRE(h.step(s, 1));
     REQUIRE_FALSE(s.finished());
+    // R-294：未排空的直接证据——已接受 10、确认 0（writeCalls==1 只证"没有续写"）
+    REQUIRE(h.channel.pendingWriteBytes() == 10);
     // 纪律①：drainOutbound()==0 必配变化量断言——队列空时 drain 返 0 是恒真陷阱
     REQUIRE(h.channel.drainOutbound() == 0);
     REQUIRE(h.transport.m_writeCalls.size() == 1); // 排空后无续写调用
@@ -75,7 +79,7 @@ TEST_CASE("[sendsession][B] write failed exits 3", "[sendsession][B]")
 {
     Harness h;
     h.transport.m_writeFails = true;
-    SendSession s(h.channel, QByteArrayLiteral("X"), 1, 0);
+    SendSession s(h.channel, QByteArrayLiteral("X"), 1, 0, {});
     CliExitCode code = CliExitCode::Ok;
     QString err;
     REQUIRE_FALSE(h.step(s, 0, &code, &err));
@@ -92,7 +96,7 @@ TEST_CASE("[sendsession][C] stalled zero-accept write tracked via m_writeCalls",
     // R-191：零接受注入面之二（m_writeAcceptLimit = 0）——limit > 0 的部分接受会被
     // drain() 单拍内追平（accept > 0 不 break），只有零接受才形成跨拍停滞
     h.transport.m_writeAcceptLimit = 0;
-    SendSession s(h.channel, QByteArrayLiteral("0123456789"), 1, 0);
+    SendSession s(h.channel, QByteArrayLiteral("0123456789"), 1, 0, {});
     REQUIRE(h.step(s, 0)); // 入队：write 内部 drain（call #1，接受 0）+ 拍末 drain（call #2）
     REQUIRE_FALSE(s.finished());
 
@@ -120,7 +124,7 @@ TEST_CASE("[sendsession][C] stalled zero-accept write tracked via m_writeCalls",
 TEST_CASE("[sendsession][D] disconnect mid round 2 reports 1 of 2", "[sendsession][D]")
 {
     Harness h;
-    SendSession s(h.channel, QByteArrayLiteral("AB"), 2, 0);
+    SendSession s(h.channel, QByteArrayLiteral("AB"), 2, 0, {});
     REQUIRE(h.step(s, 0)); // 第 1 轮入队
     h.transport.pump(2);
     REQUIRE(h.step(s, 1)); // 第 1 轮 Settled → 间隔 0 → 第 2 轮入队
@@ -140,7 +144,7 @@ TEST_CASE("[sendsession][E] deadline cleanup closes channel once", "[sendsession
 {
     Harness h; // 115200 baud、3 B → 截止 = max(1000, …) = 1000 ms
     h.transport.m_writeReturnsZero = true;
-    SendSession s(h.channel, QByteArrayLiteral("ABC"), 1, 0);
+    SendSession s(h.channel, QByteArrayLiteral("ABC"), 1, 0, {});
     REQUIRE(h.step(s, 0));   // 入队（零接受）
     REQUIRE(h.step(s, 1));   // 未到截止，继续等待
     REQUIRE_FALSE(s.finished());
@@ -176,7 +180,7 @@ TEST_CASE("[sendsession][F] 1200baud 800B deadline is 13833ms", "[sendsession][F
 TEST_CASE("[sendsession][G] ctrl-c between rounds stops without next write", "[sendsession][G]")
 {
     Harness h;
-    SendSession s(h.channel, QByteArrayLiteral("AB"), 3, 500);
+    SendSession s(h.channel, QByteArrayLiteral("AB"), 3, 500, {});
     REQUIRE(h.step(s, 0)); // 第 1 轮入队
     h.transport.pump(2);
     REQUIRE(h.step(s, 1)); // Settled（观测拍 = 1，间隔 500 起）
@@ -195,7 +199,7 @@ TEST_CASE("[sendsession][G] ctrl-c between rounds stops without next write", "[s
 TEST_CASE("[sendsession][H] ctrl-c mid round leaves channel open", "[sendsession][H]")
 {
     Harness h;
-    SendSession s(h.channel, QByteArrayLiteral("ABC"), 1, 0);
+    SendSession s(h.channel, QByteArrayLiteral("ABC"), 1, 0, {});
     REQUIRE(h.step(s, 0)); // 入队、未确认
     s.requestStop();
     CliExitCode code = CliExitCode::Ok;
@@ -210,7 +214,7 @@ TEST_CASE("[sendsession][H] ctrl-c mid round leaves channel open", "[sendsession
 TEST_CASE("[sendsession][I] interval measured from observation beat", "[sendsession][I]")
 {
     Harness h;
-    SendSession s(h.channel, QByteArrayLiteral("AB"), 2, 100);
+    SendSession s(h.channel, QByteArrayLiteral("AB"), 2, 100, {});
     REQUIRE(h.step(s, 0)); // 第 1 轮入队
     h.transport.pump(2);
     REQUIRE(h.step(s, 5)); // Settled 观测拍：nowMs = 5 → 间隔零点 5
@@ -246,12 +250,65 @@ TEST_CASE("[sendsession][J] summary line and pump count", "[sendsession][J]")
     REQUIRE(pumps == 3); // 泵计数 = 拍数
 }
 
+// ---- E2：第 2 轮截止量纲锁（R-291）——起点非零时按"已过时长 ≥ 截止时长"判超时 ----
+// 若把量纲写成绝对时刻（nowMs >= 截止值），第 2 轮会在 nowMs = 1000 提前挨砍——本条是唯一探测器
+TEST_CASE("[sendsession][E2] round-2 deadline measured as elapsed duration", "[sendsession][E2]")
+{
+    Harness h;
+    SendSession s(h.channel, QByteArrayLiteral("ABC"), 2, 0, {});
+    REQUIRE(h.step(s, 0)); // 第 1 轮入队（3 B @115200，截止时长 1000 ms）
+    h.transport.pump(3);
+    h.transport.m_writeReturnsZero = true; // 第 2 轮零接受 → 只能等截止
+    REQUIRE(h.step(s, 500)); // 观测拍 = 500：第 1 轮 Settled、间隔 0 → 第 2 轮入队（起点 500）
+    REQUIRE(s.roundsSettled() == 1);
+    REQUIRE(h.step(s, 1499)); // 已过 999 ms：未到截止
+    REQUIRE_FALSE(s.finished());
+    CliExitCode code = CliExitCode::Ok;
+    QString err;
+    REQUIRE_FALSE(h.step(s, 1500, &code, &err)); // 已过 1000 ms：终结
+    REQUIRE(code == CliExitCode::SerialError);
+    REQUIRE(err.contains(QStringLiteral("drain timed out after 1000 ms")));
+    REQUIRE(h.transport.m_closeCount == 1);
+}
+
+// ---- E3：超时清残留（R-293）——全收未 pump：pending 先非零、close 后归零才有分辨力 ----
+TEST_CASE("[sendsession][E3] deadline close clears unconfirmed residue", "[sendsession][E3]")
+{
+    Harness h;
+    SendSession s(h.channel, QByteArrayLiteral("ABC"), 1, 0, {});
+    REQUIRE(h.step(s, 0)); // 全量接受、未确认
+    REQUIRE(h.transport.m_pendingWrittenBytes == 3); // 纪律①（R-293 收紧）：非零先行
+    CliExitCode code = CliExitCode::Ok;
+    QString err;
+    REQUIRE_FALSE(h.step(s, 1000, &code, &err)); // 截止：close() 清场（R-261）
+    REQUIRE(code == CliExitCode::SerialError);
+    REQUIRE(err.contains(QStringLiteral("drain timed out after 1000 ms")));
+    REQUIRE(h.transport.m_closeCount == 1);
+    REQUIRE(h.transport.m_pendingWrittenBytes == 0); // 同用例内出现过非零，本断言有分辨力
+}
+
+// ---- K：Ctrl+C 在已排空未观测窗口（R-292）——N 以会话观测到的 Settled 为准 ----
+TEST_CASE("[sendsession][K] ctrl-c before observing settled counts zero", "[sendsession][K]")
+{
+    Harness h;
+    SendSession s(h.channel, QByteArrayLiteral("ABC"), 1, 0, {});
+    REQUIRE(h.step(s, 0)); // 入队、全量接受
+    h.transport.pump(3);   // 确认已到，但会话尚未观测
+    s.requestStop();
+    CliExitCode code = CliExitCode::Ok;
+    QString err;
+    REQUIRE_FALSE(h.step(s, 1, &code, &err));
+    REQUIRE(code == CliExitCode::Interrupted);
+    REQUIRE(err.contains(QStringLiteral("sent 0 of 1 rounds"))); // 少计不假成功，方向安全
+    REQUIRE(h.transport.m_closeCount == 0); // R-286 同口径：Ctrl+C 不 close()
+}
+
 // ---- A′：断线 → 重连 → 新会话首拍零补发 ----
 TEST_CASE("[sendsession][A2] reconnect then fresh session sends no stale bytes", "[sendsession][A2]")
 {
     Harness h;
     {
-        SendSession s(h.channel, QByteArrayLiteral("ABC"), 1, 0);
+        SendSession s(h.channel, QByteArrayLiteral("ABC"), 1, 0, {});
         REQUIRE(h.step(s, 0));
         h.transport.simulateDisconnect();
         CliExitCode code = CliExitCode::Ok;
@@ -262,7 +319,7 @@ TEST_CASE("[sendsession][A2] reconnect then fresh session sends no stale bytes",
     h.channel.open(h.params);
     REQUIRE(h.channel.state() == SerialChannelState::Connected);
     h.transport.markRound();
-    SendSession s(h.channel, QByteArrayLiteral("XYZ"), 1, 0);
+    SendSession s(h.channel, QByteArrayLiteral("XYZ"), 1, 0, {});
     REQUIRE(h.step(s, 10));
     // 纪律①：只接受了本轮自己的 3 字节，无断线残留补发
     REQUIRE(h.transport.acceptedSinceMark() == 3);
@@ -285,7 +342,7 @@ TEST_CASE("[sendsession][D2] open failure terminates on first tick", "[sendsessi
     transport.m_nextOpenError = gayospace::serial::SerialErrorKind::AccessDenied;
     channel.open(params);
     REQUIRE(channel.state() == SerialChannelState::Failed);
-    SendSession s(channel, QByteArrayLiteral("X"), 1, 0);
+    SendSession s(channel, QByteArrayLiteral("X"), 1, 0, {});
     CliExitCode code = CliExitCode::Ok;
     QString err;
     REQUIRE_FALSE((s.tick(0, code, err)));
