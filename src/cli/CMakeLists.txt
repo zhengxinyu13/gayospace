@@ -10,6 +10,8 @@ add_library(gayospace-cli-core STATIC
     CaptureWriter.cpp
     CaptureSession.h
     CaptureSession.cpp
+    FormatOpenError.h
+    FormatOpenError.cpp
     PortLister.h
     PortLister.cpp
 )
