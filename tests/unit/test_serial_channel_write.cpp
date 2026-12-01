@@ -66,13 +66,15 @@ TEST_CASE("SerialChannel write queue full: QueueFull (#4 R-242 enum dispatch)", 
 
     // 零接受让条目滞留队列（drain 每拍推进 0），64 次写满深度上限
     transport.m_writeReturnsZero = true;
-    transport.markRound();
     for (int i = 0; i < 64; ++i) {
         REQUIRE(channel.write(QByteArray(4, 'a')) == WriteResult::Accepted);
     }
-    transport.markRound(); // R-279：从打满之后起算——断言"满 ≠ 失败态"的真判据
+    // R-282：真判据 = QueueFull 不触发 drain → writeBytes 调用数不变
+    //（acceptedSinceMark 在 m_writeReturnsZero 下恒真——writeBytes 早退不计数，
+    // R-279 给的修法不成立，评审已认账；红笔自检：把实现换成必然错的版本会红）
+    const auto callsBefore = transport.m_writeCalls.size();
     REQUIRE(channel.write(QByteArray(4, 'b')) == WriteResult::QueueFull);
-    REQUIRE(transport.acceptedSinceMark() == 0); // 被拒的字节一个都没进传输
+    REQUIRE(transport.m_writeCalls.size() == callsBefore); // 未入队 → 无 drain → 无 writeBytes
     // 满 ≠ 失败态：粘滞标志未置（若误报 WriteFailed 此处即红）
     REQUIRE(channel.roundSettled() == RoundState::NotYet);
 }

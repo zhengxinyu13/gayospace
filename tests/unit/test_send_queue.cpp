@@ -107,7 +107,7 @@ TEST_CASE("SendQueue zero accept and in-flight entry", "[sendqueue]")
 
         // 先恢复全收，"返 0"只能来自下一个注入面——两面对同一载荷同返 0 时第二段无独立信息量
         transport.m_writeAcceptLimit = FakeTransport::kAcceptAll;
-        transport.m_writeReturnsZero = true; // 恒返 0（看门狗用例注入面，R-142）
+        transport.m_writeReturnsZero = true; // 恒返 0（零接受注入面，R-142/R-284 措辞勘误）
         REQUIRE(queue.drain() == 0);
         REQUIRE(queue.unwrittenBytes() == 4);
     }
