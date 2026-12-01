@@ -49,7 +49,7 @@ public:
     [[nodiscard]] QString errorText() const;
 
 private:
-    void finishFail(qint64 nowMs, const QString& keyword, CliExitCode code);
+    void finishFail(const QString& keyword, CliExitCode code);
     void finishInterrupted();
     void finishOk();
     [[nodiscard]] qint64 roundDeadlineMs(int payloadBytes) const;
