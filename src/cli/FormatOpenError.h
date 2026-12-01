@@ -4,6 +4,8 @@
 // 形状："cannot open port <port> (<detail>)" + 占用类错误追加"（可能被 GUI 或其他程序占用）"。
 // 占用提示只在 AccessDenied 附带：其他错误类型（未插/拔线/参数不支持）下提示
 // 会把排查方向歪到"被占用"上（R-132 评审口径）。
+// R-302：返回值**不含命令前缀**（"capture: "/"send: "）——前缀由调用点拼，
+// 共用函数不随子命令增改签名。
 #pragma once
 
 #include <QString>

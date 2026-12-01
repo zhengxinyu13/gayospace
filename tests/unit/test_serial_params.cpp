@@ -113,7 +113,8 @@ TEST_CASE("user messages are non-empty and occupied mentions sharing", "[serial]
         INFO(static_cast<int>(k));
         REQUIRE_FALSE(userMessage(k).isEmpty());
     }
-    // CLI 端口占用提示契约（TS §6：打不开端口时注明"可能被 GUI 或其他程序占用"）
+    // userMessage(AccessDenied) 语义锚（"占用"）；CLI 侧"可能被 GUI 或其他程序占用"
+    // 提示的唯一产出点 = cli/formatOpenError（R-301：本句不再带括注，防双写）
     REQUIRE_THAT(userMessage(K::AccessDenied).toStdString(),
         Catch::Matchers::ContainsSubstring("占用"));
 }

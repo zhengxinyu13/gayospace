@@ -121,8 +121,10 @@ int runCapture(QCoreApplication& app, const gayospace::cli::CliOptions& opts)
 
     channel.open(opts.toSerialParams());
     if (channel.state() != gayospace::serial::SerialChannelState::Connected) {
-        // R-132：占用提示统一走 formatOpenError（与 send 共用同一实现，不各写一份）
-        std::cerr << gayospace::cli::formatOpenError(opts.port, openKind, openError).toStdString()
+        // R-132：占用提示统一走 formatOpenError（与 send 共用同一实现，不各写一份）；
+        // R-302：命令前缀由调用点拼（与同函数其余诊断行一致）
+        std::cerr << "capture: "
+                  << gayospace::cli::formatOpenError(opts.port, openKind, openError).toStdString()
                   << "\n";
         return static_cast<int>(gayospace::cli::CliExitCode::SerialError);
     }
