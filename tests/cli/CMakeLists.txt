@@ -4,6 +4,7 @@ add_executable(gayospace-tests-cli
     test_send_codec.cpp
     test_capture_writer.cpp
     test_capture_session.cpp
+    test_send_session.cpp
     test_port_lister.cpp
     # R-169：FakeTransport 与 tests/unit 共用 tests/support/ 那一份（防两份漂移）；
     # 列进源列表是为 AUTOMOC 处理其 Q_OBJECT——缺了会 undefined reference metaObject（R-199）
