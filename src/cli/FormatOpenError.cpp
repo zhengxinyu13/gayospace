@@ -1,5 +1,7 @@
-// formatOpenError 实现（红笔占位：零行为 stub，下一笔落正文——R-266 纪律）。
+// formatOpenError 实现（R-132 绿笔；TS:289"端口占用提示"契约正文）。
 #include "cli/FormatOpenError.h"
+
+#include <QLatin1Char>
 
 namespace gayospace::cli {
 
@@ -7,10 +9,16 @@ QString formatOpenError(const QString& port,
                         gayospace::serial::SerialErrorKind kind,
                         const QString& detail)
 {
-    Q_UNUSED(port);
-    Q_UNUSED(kind);
-    Q_UNUSED(detail);
-    return {}; // 占位：恒空串，红笔测试全部落红
+    QString line = QStringLiteral("cannot open port %1").arg(port);
+    const QString trimmed = detail.trimmed();
+    if (!trimmed.isEmpty()) {
+        line += QStringLiteral(" (") + trimmed + QLatin1Char(')');
+    }
+    // 占用提示只在 AccessDenied 附带——其他错误类型下提示会把排查方向歪到"被占用"上。
+    if (kind == gayospace::serial::SerialErrorKind::AccessDenied) {
+        line += QStringLiteral("（可能被 GUI 或其他程序占用）");
+    }
+    return line;
 }
 
 } // namespace gayospace::cli
