@@ -3,6 +3,8 @@
 // 幂等（R-105 同义）：终结后重复 tick 原样返回终结结果，不篡改。
 #include "cli/SendSession.h"
 
+#include <utility>
+
 #include <QtGlobal>
 
 namespace gayospace::cli {
