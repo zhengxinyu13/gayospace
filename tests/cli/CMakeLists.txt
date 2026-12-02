@@ -4,6 +4,7 @@ add_executable(gayospace-tests-cli
     test_send_codec.cpp
     test_capture_writer.cpp
     test_capture_session.cpp
+    test_format_open_error.cpp
     test_port_lister.cpp
 )
 target_link_libraries(gayospace-tests-cli PRIVATE gayospace-cli-core Catch2::Catch2WithMain)
