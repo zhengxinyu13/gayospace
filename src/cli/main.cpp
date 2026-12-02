@@ -6,6 +6,8 @@
 // 单线程事件循环（第 32 轮评审拍板）：SerialChannel + PipelinePump + CaptureSession
 // 全部住主线程，QTimer(10ms) 轮询 tick——不引入 SerialWorker/PipelineThread（它们是
 // GUI 多线程模式的封装，CLI 无并发需求，直连反而少一层信号转发）。
+// capture 走 QTimer + app.exec()；send 走 while(tick) + msleep 驱动（R-290 拍板 b，
+// 见 runSend）——两路对泵注入面的要求正相反。
 // parse_errors/frames_bad 不降退出码（R-105：垃圾流是数据质量问题）。
 
 #include <iostream>
@@ -181,10 +183,10 @@ int runCapture(QCoreApplication& app, const gayospace::cli::CliOptions& opts)
 
 } // namespace
 
-// ---- send 主链接线（批次③④；评审清单第 61 轮 §6 八步）----
+// ---- send 主链接线（批次③④；契约依据：TS-SW §6.1 第 5 条驱动形状 + DoD ②）----
 // 驱动形状（R-290 拍板 b）：不用 QTimer + app.exec()（事件循环常驻会令泵注入沦为
 // 死代码），改为 while(tick) + msleep(5)，泵由 main 注入（PumpFn 无默认实参，R-290）。
-int runSend(QCoreApplication& app, const gayospace::cli::CliOptions& opts)
+int runSend(const gayospace::cli::CliOptions& opts)
 {
     // ① 参数校验（--hex 词法）先于开端口（R-128）：任一错误退 2，FakeTransport open()==0
     const auto payload = gayospace::cli::encodeSendPayload(opts.data, opts.hex);
@@ -248,7 +250,6 @@ int runSend(QCoreApplication& app, const gayospace::cli::CliOptions& opts)
     } else if (code != gayospace::cli::CliExitCode::ArgError) {
         std::cerr << "send: " << session.errorText().toStdString() << "\n";
     }
-    (void)app;
     return static_cast<int>(code);
 }
 
@@ -282,7 +283,7 @@ int main(int argc, char* argv[])
         return 0;
     case gayospace::cli::CliCommand::Send:
         // 批次③④接线（R-102：契约内 --data/--hex/--repeat/--interval）
-        return runSend(app, opts);
+        return runSend(opts);
     case gayospace::cli::CliCommand::Capture:
         return runCapture(app, opts);
     }
