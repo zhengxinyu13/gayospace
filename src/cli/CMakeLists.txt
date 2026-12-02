@@ -12,6 +12,8 @@ add_library(gayospace-cli-core STATIC
     CaptureSession.cpp
     SendSession.h
     SendSession.cpp
+    FormatOpenError.h
+    FormatOpenError.cpp
     PortLister.h
     PortLister.cpp
 )
