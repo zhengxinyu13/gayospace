@@ -334,7 +334,7 @@ TEST_CASE("[sendsession][A2] reconnect then fresh session sends no stale bytes",
 
 // ---- D′：open 失败（AccessDenied）→ 首拍即终结、退 3 ----
 // R-299：本组只锁通道侧兜底文案。main 必须先 open() 并走 formatOpenError（R-132）——
-// open 失败不得走到会话（DoD ② 要的是"可能被占用"文案，不是本组的兜底关键词）。
+// open 失败不得走到会话（DoD ② 要的是"可能被 GUI 或其他程序占用"文案，不是本组的兜底关键词）。
 TEST_CASE("[sendsession][D2] open failure terminates on first tick", "[sendsession][D2]")
 {
     FakeTransport transport;
