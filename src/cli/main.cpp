@@ -12,8 +12,10 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QObject>
 #include <QSerialPortInfo>
+#include <QThread>
 #include <QTimer>
 
 #include <atomic>
@@ -25,6 +27,8 @@
 #include "cli/CliOptions.h"
 #include "cli/FormatOpenError.h"
 #include "cli/PortLister.h"
+#include "cli/SendCodec.h"
+#include "cli/SendSession.h"
 #include "gayospace_version.h"
 #include "pipeline/SpscRingBuffer.h"
 #include "platform/Interrupt.h"
@@ -177,6 +181,77 @@ int runCapture(QCoreApplication& app, const gayospace::cli::CliOptions& opts)
 
 } // namespace
 
+// ---- send 主链接线（批次③④；评审清单第 61 轮 §6 八步）----
+// 驱动形状（R-290 拍板 b）：不用 QTimer + app.exec()（事件循环常驻会令泵注入沦为
+// 死代码），改为 while(tick) + msleep(5)，泵由 main 注入（PumpFn 无默认实参，R-290）。
+int runSend(QCoreApplication& app, const gayospace::cli::CliOptions& opts)
+{
+    // ① 参数校验（--hex 词法）先于开端口（R-128）：任一错误退 2，FakeTransport open()==0
+    const auto payload = gayospace::cli::encodeSendPayload(opts.data, opts.hex);
+    if (!payload.ok()) {
+        std::cerr << "gayospace-cli: " << payload.error.toStdString() << "\n";
+        return static_cast<int>(gayospace::cli::CliExitCode::ArgError);
+    }
+
+    gayospace::serial::QSerialTransport transport;
+    gayospace::serial::SerialChannel channel(&transport);
+    // ② send 禁自动重连（R-143/R-159）：必须在 open() 之前，否则 DoD ③ 文案不可达
+    channel.setAutoReconnect(false);
+
+    QString openError;
+    gayospace::serial::SerialErrorKind openKind = gayospace::serial::SerialErrorKind::None;
+    QObject::connect(&channel, &gayospace::serial::SerialChannel::openFailed,
+        [&openError, &openKind](gayospace::serial::SerialErrorKind kind, const QString& message) {
+            openKind = kind;
+            openError = message;
+        });
+
+    // ③ open 失败 → formatOpenError（R-132/R-301）+ "send: " 前缀（R-312：前缀归调用点）
+    //    → 退 3；open 失败不得走到会话（R-299/D′ 组）
+    channel.open(opts.toSerialParams());
+    if (channel.state() != gayospace::serial::SerialChannelState::Connected) {
+        std::cerr << "send: "
+                  << gayospace::cli::formatOpenError(opts.port, openKind, openError).toStdString()
+                  << "\n";
+        return static_cast<int>(gayospace::cli::CliExitCode::SerialError);
+    }
+
+    // ⑦ Ctrl+C：SendSession 不看全局标志，驱动循环转 requestStop（R-286：不 close()）
+    if (!gayospace::platform::installInterruptHandler(&onInterruptSignal)) {
+        std::cerr << "send: warning: Ctrl+C handler unavailable, wait for rounds to finish\n";
+    }
+
+    // ④⑤ 驱动循环：判据在拍首（tick 内部），泵注入 processEvents(AllEvents, ≤50ms)
+    // （R-175/R-297：maxtime 禁传 0）；msleep(5) 防 100% 占核
+    gayospace::cli::SendSession session(channel, payload.bytes, opts.repeat, opts.intervalMs,
+        [] { QCoreApplication::processEvents(QEventLoop::AllEvents, 50); });
+
+    QElapsedTimer elapsed;
+    elapsed.start();
+
+    gayospace::cli::CliExitCode code = gayospace::cli::CliExitCode::Ok;
+    QString err;
+    while (true) {
+        if (g_interrupted.load(std::memory_order_relaxed)) {
+            session.requestStop(); // 幂等
+        }
+        if (!session.tick(elapsed.elapsed(), code, err)) {
+            break;
+        }
+        QThread::msleep(5);
+    }
+
+    // ⑥ 退出分流：全轮 Settled → stdout summaryLine 退 0；3/130 → stderr errorText；
+    //    退 2 不打 errorText（R-295：防御分支不带发送计数，裸文案归参数面）
+    if (code == gayospace::cli::CliExitCode::Ok) {
+        std::cout << session.summaryLine().toStdString() << "\n";
+    } else if (code != gayospace::cli::CliExitCode::ArgError) {
+        std::cerr << "send: " << session.errorText().toStdString() << "\n";
+    }
+    (void)app;
+    return static_cast<int>(code);
+}
+
 int main(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
@@ -206,9 +281,8 @@ int main(int argc, char* argv[])
                   << "\n";
         return 0;
     case gayospace::cli::CliCommand::Send:
-        // 批次③实现（R-102：契约内 --data/--hex/--repeat/--interval）
-        std::cerr << "send: not implemented yet (planned in a later batch)\n";
-        return static_cast<int>(gayospace::cli::CliExitCode::ArgError);
+        // 批次③④接线（R-102：契约内 --data/--hex/--repeat/--interval）
+        return runSend(app, opts);
     case gayospace::cli::CliCommand::Capture:
         return runCapture(app, opts);
     }
