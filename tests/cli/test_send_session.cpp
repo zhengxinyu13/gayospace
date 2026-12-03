@@ -195,6 +195,32 @@ TEST_CASE("[sendsession][G] ctrl-c between rounds stops without next write", "[s
     REQUIRE(h.transport.m_writeCalls.size() == 1); // 不写第 2 轮
 }
 
+// ---- G′：第 2 轮排空后的间隔期 Ctrl+C → 130、sent 2 of 3、不写第 3 轮 ----
+// R-332（2026-12-02）：DoD ⑧ 正文的验收时机是"第 2 轮排空后"，而 G 组只到"第 1 轮排空后"
+// （1 of 3）——两者被同一个组号引用，DoD 写着"矩阵 G/H 组"却不成立。本条补上 DoD ⑧
+// 真正指的那个时机，并锁住 N 的**累加**（此前 fake 只测过 N=0 与 N=1）。
+TEST_CASE("[sendsession][G-prime] ctrl-c after second round reports 2 of 3", "[sendsession][G-prime]")
+{
+    Harness h;
+    SendSession s(h.channel, QByteArrayLiteral("AB"), 3, 500, {});
+    REQUIRE(h.step(s, 0));     // 第 1 轮入队
+    h.transport.pump(2);
+    REQUIRE(h.step(s, 1));     // 第 1 轮 Settled（观测拍 = 1 → 间隔零点 1，第 2 轮在 501 入队）
+    REQUIRE(h.step(s, 2));     // 间隔内
+    REQUIRE(h.step(s, 501));   // 1 + 500：第 2 轮入队
+    h.transport.pump(2);
+    REQUIRE(h.step(s, 502));   // 第 2 轮 Settled → roundsSettled == 2
+    REQUIRE(s.roundsSettled() == 2);
+    REQUIRE(h.transport.m_writeCalls.size() == 2);
+    s.requestStop();
+    CliExitCode code = CliExitCode::Ok;
+    QString err;
+    REQUIRE_FALSE(h.step(s, 503, &code, &err));
+    REQUIRE(code == CliExitCode::Interrupted);
+    REQUIRE(err.contains(QStringLiteral("sent 2 of 3 rounds")));
+    REQUIRE(h.transport.m_writeCalls.size() == 2); // 不写第 3 轮
+}
+
 // ---- H：轮内 Ctrl+C → 130、sent 0 of 1、不 close()（R-286）----
 TEST_CASE("[sendsession][H] ctrl-c mid round leaves channel open", "[sendsession][H]")
 {
@@ -334,7 +360,7 @@ TEST_CASE("[sendsession][A2] reconnect then fresh session sends no stale bytes",
 
 // ---- D′：open 失败（AccessDenied）→ 首拍即终结、退 3 ----
 // R-299：本组只锁通道侧兜底文案。main 必须先 open() 并走 formatOpenError（R-132）——
-// open 失败不得走到会话（DoD ② 要的是"可能被 GUI 或其他程序占用"文案，不是本组的兜底关键词）。
+// open 失败不得走到会话（DoD ② 要的是 "may be held by another program or the GUI"，不是本组的兜底关键词）。
 TEST_CASE("[sendsession][D2] open failure terminates on first tick", "[sendsession][D2]")
 {
     FakeTransport transport;

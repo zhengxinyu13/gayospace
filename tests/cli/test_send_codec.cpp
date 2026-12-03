@@ -88,28 +88,28 @@ TEST_CASE("hex 00 and 7f edge bytes", "[cli][sendcodec]")
 
 TEST_CASE("hex odd digit count rejected", "[cli][sendcodec]")
 {
-    requireError(QStringLiteral("1 02"), true, QStringLiteral("每字节须 2 位"));
-    requireError(QStringLiteral("0x1"), true, QStringLiteral("每字节须 2 位"));
-    requireError(QStringLiteral("0102030"), true, QStringLiteral("每字节须 2 位"));
+    requireError(QStringLiteral("1 02"), true, QStringLiteral("each byte requires 2 hex digits"));
+    requireError(QStringLiteral("0x1"), true, QStringLiteral("each byte requires 2 hex digits"));
+    requireError(QStringLiteral("0102030"), true, QStringLiteral("each byte requires 2 hex digits"));
 }
 
 TEST_CASE("hex illegal character rejected", "[cli][sendcodec]")
 {
-    requireError(QStringLiteral("0G"), true, QStringLiteral("非法十六进制字符"));
+    requireError(QStringLiteral("0G"), true, QStringLiteral("invalid hex character"));
     // 前缀只认 token 开头："010x02" 中段 x 非法
-    requireError(QStringLiteral("010x02"), true, QStringLiteral("非法十六进制字符"));
+    requireError(QStringLiteral("010x02"), true, QStringLiteral("invalid hex character"));
 }
 
 TEST_CASE("hex empty or separator only rejected", "[cli][sendcodec]")
 {
-    requireError(QStringLiteral(""), true, QStringLiteral("--hex 内容为空"));
-    requireError(QStringLiteral("  ,  "), true, QStringLiteral("--hex 内容为空"));
+    requireError(QStringLiteral(""), true, QStringLiteral("--hex content is empty"));
+    requireError(QStringLiteral("  ,  "), true, QStringLiteral("--hex content is empty"));
     // 纯前缀 token（"0x"）剥壳后为空 → 按每字节须 2 位报
-    requireError(QStringLiteral("0x"), true, QStringLiteral("每字节须 2 位"));
+    requireError(QStringLiteral("0x"), true, QStringLiteral("each byte requires 2 hex digits"));
 }
 
 TEST_CASE("literal empty string rejected defensively", "[cli][sendcodec]")
 {
     // CLI 解析层 requireNonEmpty 先拦；编码器自身兜底防绕过
-    requireError(QStringLiteral(""), false, QStringLiteral("--data 为空"));
+    requireError(QStringLiteral(""), false, QStringLiteral("--data is empty"));
 }

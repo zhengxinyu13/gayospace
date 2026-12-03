@@ -17,6 +17,7 @@
 #include <QEventLoop>
 #include <QObject>
 #include <QSerialPortInfo>
+#include <QStringList>
 #include <QThread>
 #include <QTimer>
 
@@ -188,7 +189,8 @@ int runCapture(QCoreApplication& app, const gayospace::cli::CliOptions& opts)
 // 死代码），改为 while(tick) + msleep(5)，泵由 main 注入（PumpFn 无默认实参，R-290）。
 int runSend(const gayospace::cli::CliOptions& opts)
 {
-    // ① 参数校验（--hex 词法）先于开端口（R-128）：任一错误退 2，FakeTransport open()==0
+    // ① 参数校验（--hex 词法）先于开端口（R-128）：任一错误退 2。行为判据见 DoD ①——
+    //    占住端口 + --hex 坏值仍退 2 且无 cannot open port；FakeTransport open()==0 无载具（R-318）。
     const auto payload = gayospace::cli::encodeSendPayload(opts.data, opts.hex);
     if (!payload.ok()) {
         std::cerr << "gayospace-cli: " << payload.error.toStdString() << "\n";
@@ -248,7 +250,14 @@ int runSend(const gayospace::cli::CliOptions& opts)
     if (code == gayospace::cli::CliExitCode::Ok) {
         std::cout << session.summaryLine().toStdString() << "\n";
     } else if (code != gayospace::cli::CliExitCode::ArgError) {
-        std::cerr << "send: " << session.errorText().toStdString() << "\n";
+        // R-332（2026-12-02）：errorText() 是两行（关键词 + "sent N of M rounds"），
+        // 前缀必须逐行加——只在整串前拼一次会让第二行失去归属，
+        // 与 TS:304"stderr 诊断行统一 `send: ` 前缀"不符（真机退 3 路径曾输出裸计数行）。
+        const QString text = session.errorText();
+        const QStringList lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        for (const QString& line : lines) {
+            std::cerr << "send: " << line.toStdString() << "\n";
+        }
     }
     return static_cast<int>(code);
 }
