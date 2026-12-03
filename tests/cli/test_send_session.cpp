@@ -87,6 +87,10 @@ TEST_CASE("[sendsession][B] write failed exits 3", "[sendsession][B]")
     REQUIRE(code == CliExitCode::SerialError);
     REQUIRE(err.contains(QStringLiteral("write failed")));
     REQUIRE(err.contains(QStringLiteral("sent 0 of 1 rounds")));
+    // R-333（2026-12-03）：errorText() 必须恰为两行（关键词行 + sent 行）——main 逐行加
+    // "send: " 前缀（R-332）依赖这一形状；行数变了前缀逻辑即错，而 main.cpp 不进测试
+    // 二进制，只有这里锁得住根因。
+    REQUIRE(err.count(QStringLiteral("\n")) == 1);
 }
 
 // ---- C：零接受停滞——观测载具 = m_writeCalls 增量 = 拍数（R-288）----

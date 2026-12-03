@@ -16,7 +16,12 @@ QString asciiDescription(gayospace::serial::SerialErrorKind kind)
     switch (kind) {
     case K::None:           return QStringLiteral("no error");
     case K::DeviceNotFound: return QStringLiteral("device not found, possibly unplugged");
-    case K::AccessDenied:   return QStringLiteral("access denied");
+    case K::AccessDenied:
+        // R-335（2026-12-03）：Windows 对不存在的 COM 名也报 PermissionError → AccessDenied，
+        // "可能被占用"对"根本没插"也照打——描述改三因并列，不误导排查方向。
+        // R-337：提示并入同一括号（单括号，见 formatOpenError，不再追加第二组）。
+        return QStringLiteral("access denied: the port may be in use, the device may not be "
+                              "present, or it may be held by another program or the GUI");
     case K::OpenFailed:     return QStringLiteral("failed to open port");
     case K::Read:           return QStringLiteral("read error");
     case K::Write:          return QStringLiteral("write error");
@@ -40,10 +45,9 @@ QString formatOpenError(const QString& port,
     Q_UNUSED(detail)
 
     QString line = QStringLiteral("cannot open port %1 (%2)").arg(port, asciiDescription(kind));
-    // 占用提示只在 AccessDenied 附带——其他错误类型下提示会把排查方向歪到"被占用"上。
-    if (kind == gayospace::serial::SerialErrorKind::AccessDenied) {
-        line += QStringLiteral(" (may be held by another program or the GUI)");
-    }
+    // 占用提示（AccessDenied 三因之一）已并入 asciiDescription 的同一括号（R-337）；
+    // 唯一产出点仍在本函数——R-301/R-311 口径不变。test_format_open_error 的
+    // count==1 锁继续生效：若有人再在别处追加同一提示，count 变 2 即红。
     return line;
 }
 
