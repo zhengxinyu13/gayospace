@@ -24,7 +24,7 @@ See [docs/PRD.md](docs/PRD.md) for the full product requirements, including the 
 
 ## Status
 
-Core layer (v0.1, unreleased): four batches merged — serial I/O (params, reconnect policy, `SerialChannel` auto-reconnect), pipeline core (`SpscRingBuffer` + `ChannelStore`), protocol engine (`IProtocolParser` with JustFloat & FireWater parsers), and the glue layer (`PipelinePump` / `SerialWorker` / `PipelineThread`, 97 unit tests green). PRD / DoD / TS-SW finalized; CLI capture/send and the GUI waveform view are next.
+Core layer (v0.1, unreleased): five batches merged — serial I/O (params, reconnect policy, `SerialChannel` auto-reconnect), pipeline core (`SpscRingBuffer` + `ChannelStore`), protocol engine (`IProtocolParser` with JustFloat & FireWater parsers), the glue layer (`PipelinePump` / `SerialWorker` / `PipelineThread`), and the CLI (capture with JSON/CSV output + send with `--repeat` / `--interval` / `--hex` / graceful Ctrl+C exit, 186 tests green). PRD / DoD / TS-SW finalized; the GUI waveform view is next.
 
 ## Build
 
@@ -82,7 +82,7 @@ GayoSpace 是一款带实时波形绘制的串口调试工具，使用 C++ / Qt6
 
 ## 当前状态
 
-核心层（v0.1，未发布）：四批代码已合入——串口层（参数校验、重连退避、`SerialChannel` 自动重连）、管道核心（`SpscRingBuffer` + `ChannelStore`）、协议引擎（`IProtocolParser` + JustFloat / FireWater 解析器）、胶水层（`PipelinePump` / `SerialWorker` / `PipelineThread`，97 项单元测试全绿）。PRD / DoD / TS-SW 已定稿；CLI capture/send 与 GUI 波形页为下一步。
+核心层（v0.1，未发布）：五批代码已合入——串口层（参数校验、重连退避、`SerialChannel` 自动重连）、管道核心（`SpscRingBuffer` + `ChannelStore`）、协议引擎（`IProtocolParser` + JustFloat / FireWater 解析器）、胶水层（`PipelinePump` / `SerialWorker` / `PipelineThread`）、CLI（capture JSON/CSV 落盘 + send `--repeat` / `--interval` / `--hex` / Ctrl+C 优雅退出，186 项测试全绿）。PRD / DoD / TS-SW 已定稿；GUI 波形页为下一步。
 
 ## 构建
 
