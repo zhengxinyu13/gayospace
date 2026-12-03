@@ -8,6 +8,8 @@ SerialErrorKind mapQtError(QSerialPort::SerialPortError error)
     switch (error) {
     case E::NoError:                return SerialErrorKind::None;
     case E::DeviceNotFoundError:    return SerialErrorKind::DeviceNotFound;
+    // R-344（2026-12-03）：Windows 上不存在的 COM 名亦返 PermissionError → 映射
+    // AccessDenied（R-335），本分支在 Windows 下几乎不可达，主要经 Unix 到达。
     case E::PermissionError:        return SerialErrorKind::AccessDenied;
     case E::OpenError:              return SerialErrorKind::OpenFailed;
     case E::WriteError:             return SerialErrorKind::Write;
