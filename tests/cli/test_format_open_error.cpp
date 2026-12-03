@@ -37,6 +37,10 @@ TEST_CASE("[formatopenerror] access denied carries occupancy hint", "[formatopen
                                          QStringLiteral("Access is denied"));
     REQUIRE(line.contains(QStringLiteral("COM3")));
     REQUIRE(line.contains(QStringLiteral("access denied")));
+    // R-342（2026-12-03）：三因并列的"设备可能不存在"是 R-335 的核心修复点
+    // （Windows 对不存在的 COM 名也报 PermissionError）——删掉这一因，7 条用例
+    // 全绿、R-335 静默复发，故单独锁。
+    REQUIRE(line.contains(QStringLiteral("may not be present")));
     REQUIRE(line.contains(QStringLiteral("may be held by another program or the GUI")));
 }
 
