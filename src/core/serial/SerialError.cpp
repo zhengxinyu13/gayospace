@@ -40,7 +40,7 @@ QString userMessage(SerialErrorKind kind)
     case SerialErrorKind::DeviceNotFound: return QStringLiteral("设备不存在，可能已拔出");
     case SerialErrorKind::AccessDenied:   return QStringLiteral("端口被占用或权限不足");
     // R-301（第 60 轮评审拍板 a）：占用提示的唯一产出点收敛到 cli/formatOpenError——
-    // 此处曾带"（可能被 GUI 或其他程序占用）"括注，经 openFailed → formatOpenError
+    // 此处曾带占用提示括注，经 openFailed → formatOpenError（R-331：CLI 侧全 ASCII）
     // 后真机上提示打两遍、括号三层嵌套；GUI 消费本句时占用提示由上层按 kind 自加。
     case SerialErrorKind::OpenFailed:     return QStringLiteral("串口打开失败");
     case SerialErrorKind::Read:           return QStringLiteral("读取错误");

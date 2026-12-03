@@ -11,7 +11,7 @@
 #include "pipeline/SpscRingBuffer.h"
 #include "serial/SerialParams.h"
 
-#include "../unit/FakeTransport.h"
+#include "FakeTransport.h"
 
 using namespace gayospace;
 

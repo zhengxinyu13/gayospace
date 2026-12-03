@@ -5,6 +5,8 @@ add_library(gayospace_core STATIC
     serial/SerialError.cpp
     serial/SerialChannel.cpp
     serial/SerialChannel.h
+    serial/SendQueue.cpp
+    serial/SendQueue.h
     serial/ISerialTransport.h
     serial/QSerialTransport.cpp
     serial/QSerialTransport.h

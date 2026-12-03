@@ -67,6 +67,7 @@
 | TODO-007 | 跨平台发布（macOS / Linux）                         | v1.0 仅 Windows 发布与测试；但代码必须从第一天起满足跨平台约束（见 5 节），届时只补平台构建与适配，不做架构重构 | v1.1～v2.0；触发：Grayson 的开发场景落到 mac/Linux，或社区提交平台 PR |
 | TODO-008 | Agent 深度集成（MCP Server / 完整 CLI 命令面）          | CLI 先覆盖采集与发送两类核心场景，MCP、会话管理、波形配置等完整命令面延后                         | v2.0；触发：TODO-007 完成且社区出现 AI 集成需求                  |
 | TODO-009 | NSIS/Inno 安装包制作与安装卸载验收 | v1.0 仅便携 zip（2026-11-16 Grayson 批准）：单机绿色工具安装包增值低、维护成本高 | v1.1；触发：社区出现安装包需求或上 Microsoft Store |
+| TODO-010 | send 驱动下沉 `cli-core`（`runSend` 抽 `SerialChannel&` 重载，`main` 只留构造与流） | ④ 刚接线、无第二调用方；当前 `runSend` 直连 `QSerialTransport`，`DoD ①` 的"`open()` 调用数 = 0"时序断言无载具（只能靠 `--hex` 坏值 + 占住端口的组合判据间接证明，R-318/R-326） | v1.1；触发：GUI 定时发送复用同一驱动，或需补 `open()==0` 时序断言时 |
 
 ### 2.3 不做（Out of Scope）
 

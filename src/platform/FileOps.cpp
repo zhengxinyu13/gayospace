@@ -18,7 +18,7 @@ bool replaceFile(const std::filesystem::path& from, const std::filesystem::path&
     const auto toW = to.wstring();
     if (!MoveFileExW(fromW.c_str(), toW.c_str(), MOVEFILE_REPLACE_EXISTING)) {
         const auto code = GetLastError();
-        error = QStringLiteral("原子替换文件失败（MoveFileEx 错误码 %1）：%2 -> %3")
+        error = QStringLiteral("atomic replace failed (MoveFileEx error %1): %2 -> %3")
                     .arg(code)
                     .arg(QString::fromStdWString(fromW),
                         QString::fromStdWString(toW));
@@ -27,7 +27,7 @@ bool replaceFile(const std::filesystem::path& from, const std::filesystem::path&
     return true;
 #else
     if (::rename(from.c_str(), to.c_str()) != 0) {
-        error = QStringLiteral("原子替换文件失败（errno %1：%2）：%3 -> %4")
+        error = QStringLiteral("atomic replace failed (errno %1: %2): %3 -> %4")
                     .arg(errno)
                     .arg(QString::fromLocal8Bit(std::strerror(errno)))
                     .arg(QString::fromStdString(from.string()),

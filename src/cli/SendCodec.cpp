@@ -33,7 +33,7 @@ SendCodecResult encodeSendPayload(const QString& data, bool hex)
         // §6.1 第 1 条：字面 UTF-8 原样，含空白，不做隐式 hex 识别（防静默错发）
         r.bytes = data.toUtf8();
         if (r.bytes.isEmpty()) {
-            r.error = QStringLiteral("--data 为空");
+            r.error = QStringLiteral("--data is empty");
         }
         return r;
     }
@@ -42,7 +42,7 @@ SendCodecResult encodeSendPayload(const QString& data, bool hex)
     static const QRegularExpression separator{QStringLiteral("[\\s,]+")};
     const auto tokens = data.split(separator, Qt::SkipEmptyParts);
     if (tokens.isEmpty()) {
-        r.error = QStringLiteral("--hex 内容为空（仅空白/逗号）");
+        r.error = QStringLiteral("--hex content is empty (only blanks or commas)");
         return r;
     }
     // R-144：失败分支 bytes 必须为空——"校验先于开端口"（R-128）要求调用方
@@ -55,13 +55,13 @@ SendCodecResult encodeSendPayload(const QString& data, bool hex)
         }
         for (const QChar c : body) {
             if (!isHexDigit(c)) {
-                r.error = QStringLiteral("非法十六进制字符：%1").arg(token);
+                r.error = QStringLiteral("invalid hex character: %1").arg(token);
                 return r;
             }
         }
         if (body.isEmpty() || body.size() % 2 != 0) {
             // §6.1 第 2 条：奇数位拒绝（"1" 补位或截断均有歧义）；纯前缀 token 同此报法
-            r.error = QStringLiteral("每字节须 2 位：%1").arg(token);
+            r.error = QStringLiteral("each byte requires 2 hex digits: %1").arg(token);
             return r;
         }
         for (int i = 0; i < body.size(); i += 2) {

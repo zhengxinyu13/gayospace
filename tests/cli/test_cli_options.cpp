@@ -232,7 +232,7 @@ TEST_CASE("option value starting with double dash is rejected", "[cli][options]"
     QStringList errs;
     auto exit = Code::Ok;
     cli::CliOptions::parse(args, errs, exit);
-    REQUIRE(errs.join(QLatin1Char(';')).contains(QStringLiteral("不能以 -- 开头")));
+    REQUIRE(errs.join(QLatin1Char(';')).contains(QStringLiteral("must not start with --")));
 
     // 共用 takeValue：capture 路径同样受保护（--out 吞下一个 flag）
     args = QStringList{"capture", "--port", "COM3", "--out", "--protocol", "justfloat",
@@ -251,8 +251,8 @@ TEST_CASE("negative option values are not mistaken as double dash", "[cli][optio
     auto exit = Code::Ok;
     cli::CliOptions::parse(args, errs, exit);
     const auto joined = errs.join(QLatin1Char(';'));
-    REQUIRE(joined.contains(QStringLiteral("--baud 的值须为正整数")));
-    REQUIRE_FALSE(joined.contains(QStringLiteral("不能以 -- 开头")));
+    REQUIRE(joined.contains(QStringLiteral("--baud must be a positive integer")));
+    REQUIRE_FALSE(joined.contains(QStringLiteral("must not start with --")));
 }
 
 TEST_CASE("port and baud belong to serial params validation surface", "[cli][options]")

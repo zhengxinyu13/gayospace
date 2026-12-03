@@ -63,7 +63,7 @@ bool CaptureWriter::begin(QString& error)
     // 统一二进制写 \n（JSON 合法性不受影响，CSV 首行契约确定性）
     file_ = new QFile(tempPath_);
     if (!file_->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        error = QStringLiteral("无法创建临时文件 %1：%2").arg(tempPath_, file_->errorString());
+        error = QStringLiteral("cannot create temp file %1: %2").arg(tempPath_, file_->errorString());
         delete file_;
         file_ = nullptr;
         return false;
@@ -104,7 +104,7 @@ bool CaptureWriter::writeFrame(std::uint64_t frameIndex, const float* ch,
 {
     error.clear();
     if (file_ == nullptr || finished_) {
-        error = QStringLiteral("CaptureWriter 状态机错误：begin 前或 finish 后调用 writeFrame");
+        error = QStringLiteral("CaptureWriter state error: writeFrame called before begin or after finish");
         return false;
     }
 
@@ -149,7 +149,7 @@ bool CaptureWriter::finish(const PipelineStats& stats, QString& error)
 {
     error.clear();
     if (file_ == nullptr || finished_) {
-        error = QStringLiteral("CaptureWriter 状态机错误：begin 前或重复 finish");
+        error = QStringLiteral("CaptureWriter state error: finish called before begin or twice");
         return false;
     }
 
@@ -165,7 +165,7 @@ bool CaptureWriter::finish(const PipelineStats& stats, QString& error)
                           + QString::fromUtf8(QJsonDocument(s).toJson(QJsonDocument::Compact))
                           + QStringLiteral("}");
         if (file_->write(tail.toUtf8()) < 0) {
-            error = QStringLiteral("写入失败：%1").arg(file_->errorString());
+            error = QStringLiteral("cannot write capture file: %1").arg(file_->errorString());
             delete file_;
             file_ = nullptr;
             return false;
@@ -173,7 +173,7 @@ bool CaptureWriter::finish(const PipelineStats& stats, QString& error)
     }
 
     if (!file_->flush()) {
-        error = QStringLiteral("刷盘失败：%1").arg(file_->errorString());
+        error = QStringLiteral("cannot flush capture file: %1").arg(file_->errorString());
         delete file_;
         file_ = nullptr;
         return false;

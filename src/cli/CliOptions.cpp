@@ -30,12 +30,12 @@ void addError(QStringList& errors, const QString& message)
 bool takeValue(const QStringList& args, int& i, const QString& flag, QString& out, QStringList& errors)
 {
     if (i + 1 >= args.size()) {
-        addError(errors, QStringLiteral("选项 %1 缺少参数值").arg(flag));
+        addError(errors, QStringLiteral("option %1 requires a value").arg(flag));
         return false;
     }
     const QString value = args.at(++i);
     if (value.startsWith(QStringLiteral("--"))) {
-        addError(errors, QStringLiteral("选项 %1 的值不能以 -- 开头：%2").arg(flag, value));
+        addError(errors, QStringLiteral("option %1 value must not start with --: %2").arg(flag, value));
         return false;
     }
     out = value;
@@ -62,7 +62,7 @@ bool parseNumber(const QStringList& args, int& i, const QString& flag, T& out,
 void requireNonEmpty(QStringList& errors, const QString& flag, const QString& value)
 {
     if (value.isEmpty()) {
-        addError(errors, QStringLiteral("缺少必选选项 %1").arg(flag));
+        addError(errors, QStringLiteral("missing required option %1").arg(flag));
     }
 }
 
@@ -82,7 +82,7 @@ CliOptions CliOptions::parse(const QStringList& args, QStringList& errors, CliEx
     CliOptions o;
 
     if (args.isEmpty()) {
-        addError(errors, QStringLiteral("缺少子命令：capture | send | list-ports"));
+        addError(errors, QStringLiteral("missing subcommand: capture | send | list-ports"));
         exitCode = CliExitCode::ArgError;
         return o;
     }
@@ -90,14 +90,14 @@ CliOptions CliOptions::parse(const QStringList& args, QStringList& errors, CliEx
     const QString sub = args.first();
     if (sub == QStringLiteral("list-ports")) {
         if (args.size() > 1) {
-            addError(errors, QStringLiteral("list-ports 不接受任何选项"));
+            addError(errors, QStringLiteral("list-ports accepts no options"));
             exitCode = CliExitCode::ArgError;
         }
         o.command = CliCommand::ListPorts;
         return o;
     }
     if (sub != QStringLiteral("capture") && sub != QStringLiteral("send")) {
-        addError(errors, QStringLiteral("未知子命令 %1（可用：capture | send | list-ports）").arg(sub));
+        addError(errors, QStringLiteral("unknown subcommand %1 (available: capture | send | list-ports)").arg(sub));
         exitCode = CliExitCode::ArgError;
         return o;
     }
@@ -115,7 +115,7 @@ CliOptions CliOptions::parse(const QStringList& args, QStringList& errors, CliEx
         } else if (flag == QStringLiteral("--baud")) {
             qint32 baud = 0;
             if (parseNumber(args, i, flag, baud, [](qint32 v) { return v > 0; },
-                    QStringLiteral("--baud 的值须为正整数：%1"), errors)) {
+                    QStringLiteral("--baud must be a positive integer: %1"), errors)) {
                 o.baud = baud;
             }
         } else if (isCapture && flag == QStringLiteral("--protocol")) {
@@ -129,27 +129,27 @@ CliOptions CliOptions::parse(const QStringList& args, QStringList& errors, CliEx
         } else if (isCapture && flag == QStringLiteral("--channels")) {
             int ch = 0;
             if (parseNumber(args, i, flag, ch, [](int v) { return v >= 1 && v <= 32; }, // kMaxChannels
-                    QStringLiteral("--channels 的值须为 1~32：%1"), errors)) {
+                    QStringLiteral("--channels must be 1~32: %1"), errors)) {
                 o.channels = ch;
             }
         } else if (isCapture && flag == QStringLiteral("--rate")) {
             double fs = 0;
             if (parseNumber(args, i, flag, fs, [](double v) { return v > 0; },
-                    QStringLiteral("--rate 的值须为正数：%1"), errors)) {
+                    QStringLiteral("--rate must be positive: %1"), errors)) {
                 o.hasRate = true;
                 o.rateFs = fs;
             }
         } else if (isCapture && flag == QStringLiteral("--duration")) {
             double sec = 0;
             if (parseNumber(args, i, flag, sec, [](double v) { return v > 0; },
-                    QStringLiteral("--duration 的值须为正数：%1"), errors)) {
+                    QStringLiteral("--duration must be positive: %1"), errors)) {
                 o.hasDuration = true;
                 o.durationSec = sec;
             }
         } else if (isCapture && flag == QStringLiteral("--samples")) {
             qint64 n = 0;
             if (parseNumber(args, i, flag, n, [](qint64 v) { return v > 0; },
-                    QStringLiteral("--samples 的值须为正整数：%1"), errors)) {
+                    QStringLiteral("--samples must be a positive integer: %1"), errors)) {
                 o.hasSamples = true;
                 o.samples = n;
             }
@@ -169,7 +169,7 @@ CliOptions CliOptions::parse(const QStringList& args, QStringList& errors, CliEx
             int n = 0;
             // R-129：上界 100000（TS §6.1 第 3 条，批次③收紧——批次① 谓词仅有下限）
             if (parseNumber(args, i, flag, n, [](int v) { return v >= 1 && v <= 100000; },
-                    QStringLiteral("--repeat 的值须为 1~100000：%1"), errors)) {
+                    QStringLiteral("--repeat must be 1~100000: %1"), errors)) {
                 o.repeat = n;
             }
         } else if (!isCapture && flag == QStringLiteral("--interval")) {
@@ -177,11 +177,11 @@ CliOptions CliOptions::parse(const QStringList& args, QStringList& errors, CliEx
             // R-157：上界 86400000（24h 防呆——qint64 收、QTimer::setInterval(int) 用，
             // 无上界则窄化为负、定时器静默不启动；对照 --duration 3600s 先例）
             if (parseNumber(args, i, flag, ms, [](qint64 v) { return v >= 0 && v <= 86400000; },
-                    QStringLiteral("--interval 的值须为 0~86400000 的整数（毫秒）：%1"), errors)) {
+                    QStringLiteral("--interval must be an integer in 0~86400000 (ms): %1"), errors)) {
                 o.intervalMs = ms;
             }
         } else {
-            addError(errors, QStringLiteral("未知选项 %1").arg(flag));
+            addError(errors, QStringLiteral("unknown option %1").arg(flag));
         }
     }
 
@@ -198,24 +198,24 @@ CliOptions CliOptions::parse(const QStringList& args, QStringList& errors, CliEx
         requireNonEmpty(errors, QStringLiteral("--protocol"), o.protocol);
         if (!o.protocol.isEmpty() && o.protocol != QStringLiteral("justfloat")
             && o.protocol != QStringLiteral("firewater") && o.protocol != QStringLiteral("script")) {
-            addError(errors, QStringLiteral("--protocol 须为 justfloat | firewater | script"));
+            addError(errors, QStringLiteral("--protocol must be justfloat | firewater | script"));
         }
         requireNonEmpty(errors, QStringLiteral("--out"), o.outPath);
         if (o.channels < 1) {
-            addError(errors, QStringLiteral("缺少必选选项 --channels（1~32）"));
+            addError(errors, QStringLiteral("missing required option --channels (1~32)"));
         }
         if (!o.hasDuration && !o.hasSamples) {
-            addError(errors, QStringLiteral("--duration 与 --samples 必须二选一"));
+            addError(errors, QStringLiteral("--duration and --samples: exactly one is required"));
         } else if (o.hasDuration && o.hasSamples) {
-            addError(errors, QStringLiteral("--duration 与 --samples 只能二选一"));
+            addError(errors, QStringLiteral("--duration and --samples are mutually exclusive"));
         } else if (o.hasDuration) {
             if (o.durationSec <= 0) {
-                addError(errors, QStringLiteral("--duration 须为正数"));
+                addError(errors, QStringLiteral("--duration must be positive"));
             } else if (o.durationSec > 3600) {
-                addError(errors, QStringLiteral("--duration 上限 3600 秒（TS §6 防呆）"));
+                addError(errors, QStringLiteral("--duration is capped at 3600 seconds (TS 6)"));
             }
         } else if (o.samples <= 0) {
-            addError(errors, QStringLiteral("--samples 须为正整数"));
+            addError(errors, QStringLiteral("--samples must be a positive integer"));
         }
     } else { // Send
         requireNonEmpty(errors, QStringLiteral("--data"), o.data);
