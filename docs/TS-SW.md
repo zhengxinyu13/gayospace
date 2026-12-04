@@ -385,6 +385,7 @@ function reset() { ... }
 | 004 多会话标签 | 前端会话对象化（Session 类），GUI 标签页 = 多实例，core 无需改动 |
 | 007 跨平台 | `platform/` 目录 + 扫描机制（第 11 节），CMake 顶层按平台条件编译 |
 | 009 安装包 | v1.0 仅便携 zip；打包脚本目录 `packaging/` 预留 |
+| 010 send 驱动下沉 | `runSend(opts)` 预留 `runSend(opts, SerialChannel&)` 重载形态（R-340 补落位，2026-12-03）；`SerialChannel` 已可注入，下沉时只需抽 `cli-core` 并改调用点，不动 `SendSession`——R-333b（`prefixLines` 抽纯函数）与 R-335b（`open()` 前判端口存在性）随本条同批落地 |
 
 ## 14. 待核项清单（编码启动前硬前置 = 无；#3/#5 已转入编码阶段 spike）
 
