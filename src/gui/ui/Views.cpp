@@ -103,6 +103,8 @@ QWidget *makeChannelList(QWidget *parent, int rows)
 
     for (int i = 0; i < rows; ++i) {
         auto *row = new QWidget(wrap);
+        // 行高钉死 + 末尾留白：C 版的通道列表在横向布局里会被拉伸，否则五行会被平均铺满整个高度。
+        row->setFixedHeight(18);
         auto *rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(0, 0, 0, 0);
         rowLayout->setSpacing(8);
@@ -126,6 +128,7 @@ QWidget *makeChannelList(QWidget *parent, int rows)
         rowLayout->addWidget(value);
         layout->addWidget(row);
     }
+    layout->addStretch(1);
     return wrap;
 }
 
