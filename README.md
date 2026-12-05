@@ -24,7 +24,7 @@ See [docs/PRD.md](docs/PRD.md) for the full product requirements, including the 
 
 ## Status
 
-Core layer (v0.1, unreleased): five batches merged — serial I/O (params, reconnect policy, `SerialChannel` auto-reconnect), pipeline core (`SpscRingBuffer` + `ChannelStore`), protocol engine (`IProtocolParser` with JustFloat & FireWater parsers), the glue layer (`PipelinePump` / `SerialWorker` / `PipelineThread`), and the CLI (capture with JSON/CSV output + send with `--repeat` / `--interval` / `--hex` / graceful Ctrl+C exit, 189 tests green). PRD / DoD / TS-SW finalized; a GUI shell (borderless window, Dark/Light Modern themes, three layouts, settings sheet) sits on `feature/gui-shell`; wiring it to the core is next.
+Core layer (v0.1, unreleased): five batches merged — serial I/O (params, reconnect policy, `SerialChannel` auto-reconnect), pipeline core (`SpscRingBuffer` + `ChannelStore`), protocol engine (`IProtocolParser` with JustFloat & FireWater parsers), the glue layer (`PipelinePump` / `SerialWorker` / `PipelineThread`), and the CLI (capture with JSON/CSV output + send with `--repeat` / `--interval` / `--hex` / graceful Ctrl+C exit, 191 tests green). PRD / DoD / TS-SW finalized; a GUI shell (borderless window, Dark/Light Modern themes, three layouts, settings sheet) sits on `feature/gui-shell`; wiring it to the core is next.
 
 ## Build
 
@@ -82,7 +82,7 @@ GayoSpace 是一款带实时波形绘制的串口调试工具，使用 C++ / Qt6
 
 ## 当前状态
 
-核心层（v0.1，未发布）：五批代码已合入——串口层（参数校验、重连退避、`SerialChannel` 自动重连）、管道核心（`SpscRingBuffer` + `ChannelStore`）、协议引擎（`IProtocolParser` + JustFloat / FireWater 解析器）、胶水层（`PipelinePump` / `SerialWorker` / `PipelineThread`）、CLI（capture JSON/CSV 落盘 + send `--repeat` / `--interval` / `--hex` / Ctrl+C 优雅退出，189 项测试全绿）。PRD / DoD / TS-SW 已定稿；GUI 骨架（无边框窗口、Dark/Light Modern 双主题、三版布局、设置弹层）已在 `feature/gui-shell` 分支就位，下一步是接 core。
+核心层（v0.1，未发布）：五批代码已合入——串口层（参数校验、重连退避、`SerialChannel` 自动重连）、管道核心（`SpscRingBuffer` + `ChannelStore`）、协议引擎（`IProtocolParser` + JustFloat / FireWater 解析器）、胶水层（`PipelinePump` / `SerialWorker` / `PipelineThread`）、CLI（capture JSON/CSV 落盘 + send `--repeat` / `--interval` / `--hex` / Ctrl+C 优雅退出，191 项测试全绿）。PRD / DoD / TS-SW 已定稿；GUI 骨架（无边框窗口、Dark/Light Modern 双主题、三版布局、设置弹层）已在 `feature/gui-shell` 分支就位，下一步是接 core。
 
 ## 构建
 
