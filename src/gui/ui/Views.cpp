@@ -3,9 +3,11 @@
 
 #include "ui/Views.h"
 
+#include "ui/PortSelection.h"
 #include "ui/WaveCanvas.h"
 #include "ui/Widgets.h"
 
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
@@ -16,7 +18,9 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QSpinBox>
+#include <QStyle>
 #include <QVBoxLayout>
 
 namespace {
@@ -45,6 +49,17 @@ QPlainTextEdit *makeLogView(QWidget *parent)
     log->setLineWrapMode(QPlainTextEdit::NoWrap);
     log->setPlainText(sampleLogText());
     return log;
+}
+
+// 骨架期未接线的动作一律禁用：能点但没反应，比禁用更糟（R-363c）。
+// 接 core 的对应步骤落地时，把这一行删掉就是"启用"。
+void markUnwired(QWidget *widget, const QString &what)
+{
+    if (widget == nullptr) {
+        return;
+    }
+    widget->setEnabled(false);
+    widget->setToolTip(QStringLiteral("骨架期未接线：%1（接 core 后启用）").arg(what));
 }
 
 // 定时周期胶囊：标签 | 数值 + 单位，同一枚胶囊内竖线分隔（Grayson 2026-12-05 定）。
@@ -77,9 +92,10 @@ QWidget *makePeriodCapsule(const QString &label, const QString &value, const QSt
     return capsule;
 }
 
-QWidget *makeChannelList(const gui::ThemeTokens *tokens, QWidget *parent, int rows)
+// 通道读数：骨架期没有任何真实采样，全部写 "—"（R-366）。
+// 早期 CH0~CH3 写 1.10/1.11/1.12/1.13 —— 那是带两位小数的精确假数据，比状态栏占位符更像"正在采集"。
+QWidget *makeChannelList(QWidget *parent, int rows)
 {
-    Q_UNUSED(tokens); // 取色全部走 QSS 的 channel 属性选择器
     auto *wrap = new QWidget(parent);
     auto *layout = new QVBoxLayout(wrap);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -104,7 +120,8 @@ QWidget *makeChannelList(const gui::ThemeTokens *tokens, QWidget *parent, int ro
         rowLayout->addWidget(name);
         rowLayout->addStretch(1);
 
-        auto *value = new QLabel(i < 4 ? QStringLiteral("1.1%1").arg(i) : QStringLiteral("—"), row);
+        auto *value = new QLabel(QStringLiteral("—"), row);
+        value->setObjectName(QStringLiteral("ChannelValue"));
         value->setStyleSheet(QStringLiteral("font-family: \"JetBrains Mono\", Consolas, monospace; font-size: 11px;"));
         rowLayout->addWidget(value);
         layout->addWidget(row);
@@ -120,7 +137,7 @@ QPushButton *makeConnectButton(QWidget *parent)
     return button;
 }
 
-// 发送前预览条：内容跟输入框实时联动，并明确标注"未接 core、不会真发"（R-350/R-357）。
+// 发送前预览条：内容跟输入框、Text/Hex 模式实时联动，明确标注"未接 core、不会真发"（R-350/R-357）。
 QLabel *makeConfirmBar(QWidget *parent)
 {
     auto *bar = new QLabel(parent);
@@ -129,22 +146,53 @@ QLabel *makeConfirmBar(QWidget *parent)
     return bar;
 }
 
-void bindSendPreview(QLineEdit *input, QLabel *bar)
+QString payloadPreview(const QString &payload, bool hexMode)
+{
+    if (payload.trimmed().isEmpty()) {
+        return QStringLiteral("⚠ 预览：（空）→ 0 字节 · 未接 core，点发送不会真正下发");
+    }
+    int bytes = 0;
+    QString mode;
+    if (hexMode) {
+        // Hex：按空白分组的十六进制对，每对 = 1 字节（非法输入接 core 后由实时校验拦，R-363a）。
+        bytes = payload.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts).size();
+        mode = QStringLiteral("Hex");
+    } else {
+        // Text：按 UTF-8 编码后的真实字节数 —— 早期用"分词数"当字节数，默认 01 02 03 AA 报成 4 字节（实为 11）。
+        bytes = payload.toUtf8().size();
+        mode = QStringLiteral("Text · UTF-8");
+    }
+    return QStringLiteral("⚠ 预览：%1 → %2 字节（%3）· 未接 core，点发送不会真正下发")
+        .arg(payload, QString::number(bytes), mode);
+}
+
+// 把模型里的端口回填到下拉：信号屏蔽避免"回填"被当成用户操作再写回模型（R-365）。
+void applyPortToCombo(QComboBox *combo, const QString &port)
+{
+    if (combo == nullptr) {
+        return;
+    }
+    const QSignalBlocker blocker(combo);
+    if (!port.isEmpty() && combo->findText(port) < 0) {
+        combo->addItem(port);
+    }
+    combo->setCurrentText(port);
+}
+
+void bindSendPreview(QLineEdit *input, QWidget *modeSegmented, QLabel *bar)
 {
     if (input == nullptr || bar == nullptr) {
         return;
     }
-    auto update = [input, bar]() {
-        const QString payload = input->text().trimmed();
-        int bytes = 0;
-        if (!payload.isEmpty()) {
-            bytes = payload.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts).size();
-        }
-        bar->setText(QStringLiteral("⚠ 预览（按空白分词估算）：%1 → %2 字节 · 未接 core，点发送不会真正下发")
-                         .arg(payload.isEmpty() ? QStringLiteral("（空）") : payload)
-                         .arg(bytes));
+    auto update = [input, modeSegmented, bar]() {
+        const QButtonGroup *group = gui::segmentGroup(modeSegmented);
+        const bool hexMode = group != nullptr && group->checkedId() == 1;
+        bar->setText(payloadPreview(input->text(), hexMode));
     };
     QObject::connect(input, &QLineEdit::textChanged, bar, update);
+    if (QButtonGroup *group = gui::segmentGroup(modeSegmented); group != nullptr) {
+        QObject::connect(group, &QButtonGroup::idClicked, bar, [update](int) { update(); });
+    }
     update();
 }
 
@@ -154,9 +202,9 @@ Panel *makeSerialPanel(QWidget *parent, QComboBox **portOut, QPushButton **conne
     auto *body = panel->body();
 
     auto *port = new QComboBox(panel);
-    // "刷新端口…"曾是下拉里的一个假动作项（选它只是把当前端口变成一句标语，R-357），
-    // 骨架期直接去掉，等接 core 的 list-ports 再以按钮形式回归。
-    port->addItems({QStringLiteral("COM3 · USB-SERIAL CH340"), QStringLiteral("COM4 · CH340")});
+    // 候选文案三版共用一份（R-364/R-365）：早期 A 写 "COM3 · USB-SERIAL CH340"、B 写 "COM3 · CH340"、
+    // C 写 "COM3 · 115200"，切布局时状态栏文字会跟着跳。接 core 后换成 list-ports 结果，接口不动。
+    port->addItems(gui::availablePortItems());
     body->addWidget(makeField(QStringLiteral("端口"), port, panel));
 
     auto *baud = new QComboBox(panel);
@@ -233,6 +281,7 @@ Panel *makeProtocolPanel(QWidget *parent)
     body->addWidget(makeField(QStringLiteral("脚本（Script 协议时）"), script, panel));
 
     auto *edit = makeButton(QStringLiteral("编辑脚本"), QStringLiteral("ghost"), panel);
+    markUnwired(edit, QStringLiteral("脚本编辑器"));
     body->addWidget(edit, 0, Qt::AlignLeft);
     body->addStretch(1);
     return panel;
@@ -245,9 +294,11 @@ Panel *makeReceivePanel(QWidget *parent, QPlainTextEdit **logOut)
     auto *timestamp = new QCheckBox(QStringLiteral("时间戳"), panel);
     timestamp->setChecked(true);
     panel->addHeaderWidget(timestamp);
-    panel->addHeaderWidget(makeButton(QStringLiteral("暂停"), QStringLiteral("ghost"), panel));
-    panel->addHeaderWidget(makeButton(QStringLiteral("清空"), QStringLiteral("ghost"), panel));
-    panel->addHeaderWidget(makeButton(QStringLiteral("保存日志"), QStringLiteral("ghost"), panel));
+    for (const QString &label : {QStringLiteral("暂停"), QStringLiteral("清空"), QStringLiteral("保存日志")}) {
+        auto *button = makeButton(label, QStringLiteral("ghost"), panel);
+        markUnwired(button, QStringLiteral("接收区 %1").arg(label));
+        panel->addHeaderWidget(button);
+    }
 
     auto *log = makeLogView(panel);
     panel->body()->addWidget(log, 1);
@@ -265,11 +316,16 @@ Panel *makeSendPanel(QWidget *parent, QLineEdit **sendOut)
     auto *toolbar = new QHBoxLayout();
     toolbar->setSpacing(8);
     toolbar->addWidget(makeSegmented({QStringLiteral("UTF-8"), QStringLiteral("GBK")}, 0, panel));
-    toolbar->addWidget(makeSegmented({QStringLiteral("Text"), QStringLiteral("Hex")}, 0, panel));
+    auto *modeSegmented = makeSegmented({QStringLiteral("Text"), QStringLiteral("Hex")}, 0, panel);
+    toolbar->addWidget(modeSegmented);
     toolbar->addWidget(makePeriodCapsule(QStringLiteral("定时周期"), QStringLiteral("1000"), QStringLiteral("ms"), panel));
-    toolbar->addWidget(makeButton(QStringLiteral("■ 停止定时"), QStringLiteral("danger"), panel));
+    auto *stopTimer = makeButton(QStringLiteral("■ 停止定时"), QStringLiteral("danger"), panel);
+    markUnwired(stopTimer, QStringLiteral("定时发送"));
+    toolbar->addWidget(stopTimer);
     toolbar->addStretch(1);
-    toolbar->addWidget(makeButton(QStringLiteral("发送"), QStringLiteral("accent"), panel));
+    auto *send = makeButton(QStringLiteral("发送"), QStringLiteral("accent"), panel);
+    markUnwired(send, QStringLiteral("发送下发"));
+    toolbar->addWidget(send);
     body->addLayout(toolbar);
 
     auto *input = new QLineEdit(QStringLiteral("01 02 03 AA"), panel);
@@ -278,7 +334,7 @@ Panel *makeSendPanel(QWidget *parent, QLineEdit **sendOut)
     body->addWidget(input);
 
     auto *confirm = makeConfirmBar(panel);
-    bindSendPreview(input, confirm);
+    bindSendPreview(input, modeSegmented, confirm);
     body->addWidget(confirm);
 
     auto *quick = new QHBoxLayout();
@@ -289,6 +345,7 @@ Panel *makeSendPanel(QWidget *parent, QLineEdit **sendOut)
     for (const QString &item : quickItems) {
         auto *button = makeButton(item, QStringLiteral("ghost"), panel);
         button->setFixedHeight(26);
+        markUnwired(button, QStringLiteral("快捷发送"));
         quick->addWidget(button);
     }
     quick->addStretch(1);
@@ -303,15 +360,19 @@ Panel *makeSendPanel(QWidget *parent, QLineEdit **sendOut)
 Panel *makeWavePanel(const gui::ThemeTokens *tokens, QWidget *parent, gui::WaveCanvas **waveOut)
 {
     auto *panel = new Panel(QStringLiteral("实时波形"), QStringLiteral("F-05 · 自绘"), parent);
-    panel->setToolTip(QStringLiteral("骨架期 QPainter 占位；Qwt 待接（TS-SW 5.2 spike 未做）"));
-    panel->addHeaderWidget(makeButton(QStringLiteral("暂停"), QStringLiteral("ghost"), panel));
-    panel->addHeaderWidget(makeButton(QStringLiteral("自适应"), QStringLiteral("ghost"), panel));
+    // spike 条目在 TS-SW §5.1（§5.2 是选型对比），别指错章（R-371）。
+    panel->setToolTip(QStringLiteral("骨架期 QPainter 占位；Qwt 待接（TS-SW §5.1 spike 未做）"));
+    for (const QString &label : {QStringLiteral("暂停"), QStringLiteral("自适应")}) {
+        auto *button = makeButton(label, QStringLiteral("ghost"), panel);
+        markUnwired(button, QStringLiteral("波形 %1").arg(label));
+        panel->addHeaderWidget(button);
+    }
 
     auto *wave = new gui::WaveCanvas(tokens, panel);
     // 提示放 tooltip：A 版右栏只有 296px，塞进标题行会把标题挤断（首轮运行时截图确认）。
     wave->setToolTip(QStringLiteral("滚轮缩放 · 拖拽平移 · 双击回跟随"));
     panel->body()->addWidget(wave, 1);
-    auto *channels = makeChannelList(tokens, panel, 5);
+    auto *channels = makeChannelList(panel, 5);
     panel->body()->addWidget(channels);
 
     if (waveOut != nullptr) {
@@ -324,8 +385,9 @@ Panel *makeWavePanel(const gui::ThemeTokens *tokens, QWidget *parent, gui::WaveC
 
 namespace gui {
 
-ViewClassic::ViewClassic(const ThemeTokens *tokens, QWidget *parent)
+ViewClassic::ViewClassic(const ThemeTokens *tokens, PortSelection *ports, QWidget *parent)
     : QWidget(parent)
+    , m_ports(ports)
 {
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -356,7 +418,27 @@ ViewClassic::ViewClassic(const ThemeTokens *tokens, QWidget *parent)
     layout->addWidget(right);
 
     connect(m_connect, &QPushButton::clicked, this, &ViewClassic::connectToggleRequested);
-    connect(m_port, &QComboBox::currentTextChanged, this, &ViewClassic::portSelectionChanged);
+    bindPortCombo(m_port);
+}
+
+void ViewClassic::bindPortCombo(QComboBox *combo)
+{
+    if (combo == nullptr) {
+        return;
+    }
+    // 三份下拉只做渲染：值先按模型回填一次（R-364 的初始同步），以后双向同步、互相不打架。
+    m_port = combo;
+    applyPortToCombo(combo, m_ports != nullptr ? m_ports->port() : QString());
+    connect(combo, &QComboBox::currentTextChanged, this, [this](const QString &text) {
+        if (m_ports != nullptr) {
+            m_ports->setPort(text);
+        }
+    });
+    if (m_ports != nullptr) {
+        connect(m_ports, &PortSelection::changed, this, [this, combo](const QString &port) {
+            applyPortToCombo(combo, port);
+        });
+    }
 }
 
 void ViewClassic::setTokens(const ThemeTokens *tokens)
@@ -368,10 +450,14 @@ void ViewClassic::setConnectionState(const QString &text, bool connected)
 {
     m_connect->setText(text);
     m_connect->setProperty("connected", connected);
+    // 动态属性不会自动触发 QSS 重算：不 polish，`#AccentButton[connected="true"]` 永不命中（R-367）。
+    m_connect->style()->unpolish(m_connect);
+    m_connect->style()->polish(m_connect);
 }
 
-ViewWorkbench::ViewWorkbench(const ThemeTokens *tokens, QWidget *parent)
+ViewWorkbench::ViewWorkbench(const ThemeTokens *tokens, PortSelection *ports, QWidget *parent)
     : QWidget(parent)
+    , m_ports(ports)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -381,8 +467,7 @@ ViewWorkbench::ViewWorkbench(const ThemeTokens *tokens, QWidget *parent)
     auto *topRow = new QHBoxLayout();
     topRow->setSpacing(10);
     auto *port = new QComboBox(top);
-    port->addItems({QStringLiteral("COM3 · CH340"), QStringLiteral("COM4 · CH340")});
-    m_port = port;
+    port->addItems(gui::availablePortItems());
     auto *baud = new QComboBox(top);
     baud->addItems({QStringLiteral("9600"), QStringLiteral("115200"), QStringLiteral("921600")});
     baud->setCurrentIndex(1);
@@ -427,13 +512,36 @@ ViewWorkbench::ViewWorkbench(const ThemeTokens *tokens, QWidget *parent)
     input->setMinimumHeight(32);
     bottomRow->addWidget(input, 1);
     bottomRow->addWidget(makePeriodCapsule(QStringLiteral("周期"), QStringLiteral("1000"), QStringLiteral("ms"), bottom));
-    bottomRow->addWidget(makeButton(QStringLiteral("■ 停止"), QStringLiteral("danger"), bottom));
-    bottomRow->addWidget(makeButton(QStringLiteral("发送"), QStringLiteral("accent"), bottom));
+    auto *stop = makeButton(QStringLiteral("■ 停止"), QStringLiteral("danger"), bottom);
+    markUnwired(stop, QStringLiteral("定时发送"));
+    bottomRow->addWidget(stop);
+    auto *send = makeButton(QStringLiteral("发送"), QStringLiteral("accent"), bottom);
+    markUnwired(send, QStringLiteral("发送下发"));
+    bottomRow->addWidget(send);
     bottom->body()->addLayout(bottomRow);
     layout->addWidget(bottom);
 
     connect(m_connect, &QPushButton::clicked, this, &ViewWorkbench::connectToggleRequested);
-    connect(m_port, &QComboBox::currentTextChanged, this, &ViewWorkbench::portSelectionChanged);
+    bindPortCombo(port);
+}
+
+void ViewWorkbench::bindPortCombo(QComboBox *combo)
+{
+    if (combo == nullptr) {
+        return;
+    }
+    m_port = combo;
+    applyPortToCombo(combo, m_ports != nullptr ? m_ports->port() : QString());
+    connect(combo, &QComboBox::currentTextChanged, this, [this](const QString &text) {
+        if (m_ports != nullptr) {
+            m_ports->setPort(text);
+        }
+    });
+    if (m_ports != nullptr) {
+        connect(m_ports, &PortSelection::changed, this, [this, combo](const QString &port) {
+            applyPortToCombo(combo, port);
+        });
+    }
 }
 
 void ViewWorkbench::setTokens(const ThemeTokens *tokens)
@@ -445,10 +553,13 @@ void ViewWorkbench::setConnectionState(const QString &text, bool connected)
 {
     m_connect->setText(text);
     m_connect->setProperty("connected", connected);
+    m_connect->style()->unpolish(m_connect);
+    m_connect->style()->polish(m_connect);
 }
 
-ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent)
+ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, PortSelection *ports, QWidget *parent)
     : QWidget(parent)
+    , m_ports(ports)
 {
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -484,8 +595,7 @@ ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent)
     auto *stripRow = new QHBoxLayout();
     stripRow->setSpacing(10);
     auto *port = new QComboBox(strip);
-    port->addItems({QStringLiteral("COM3 · 115200"), QStringLiteral("COM4 · 115200")});
-    m_port = port;
+    port->addItems(gui::availablePortItems());
     auto *protocol = new QComboBox(strip);
     protocol->addItems({QStringLiteral("JustFloat · 8ch · 1000Hz")});
     auto *autoReconnect = new QCheckBox(QStringLiteral("自动重连"), strip);
@@ -504,7 +614,7 @@ ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent)
     waveRow->setSpacing(10);
     m_wave = new WaveCanvas(tokens, wavePanel);
     waveRow->addWidget(m_wave, 1);
-    waveRow->addWidget(makeChannelList(tokens, wavePanel, 5));
+    waveRow->addWidget(makeChannelList(wavePanel, 5));
     wavePanel->body()->addLayout(waveRow, 1);
     mainLayout->addWidget(wavePanel, 1);
 
@@ -515,7 +625,26 @@ ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent)
     layout->addWidget(main, 1);
 
     connect(m_connect, &QPushButton::clicked, this, &ViewWaveFirst::connectToggleRequested);
-    connect(m_port, &QComboBox::currentTextChanged, this, &ViewWaveFirst::portSelectionChanged);
+    bindPortCombo(port);
+}
+
+void ViewWaveFirst::bindPortCombo(QComboBox *combo)
+{
+    if (combo == nullptr) {
+        return;
+    }
+    m_port = combo;
+    applyPortToCombo(combo, m_ports != nullptr ? m_ports->port() : QString());
+    connect(combo, &QComboBox::currentTextChanged, this, [this](const QString &text) {
+        if (m_ports != nullptr) {
+            m_ports->setPort(text);
+        }
+    });
+    if (m_ports != nullptr) {
+        connect(m_ports, &PortSelection::changed, this, [this, combo](const QString &port) {
+            applyPortToCombo(combo, port);
+        });
+    }
 }
 
 void ViewWaveFirst::setTokens(const ThemeTokens *tokens)
@@ -527,6 +656,8 @@ void ViewWaveFirst::setConnectionState(const QString &text, bool connected)
 {
     m_connect->setText(text);
     m_connect->setProperty("connected", connected);
+    m_connect->style()->unpolish(m_connect);
+    m_connect->style()->polish(m_connect);
 }
 
 } // namespace gui

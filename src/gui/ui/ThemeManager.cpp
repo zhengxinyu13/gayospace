@@ -217,7 +217,12 @@ QString ThemeManager::styleSheet() const
                .arg(hex(over(t.statusBackground, QColor(255, 255, 255), 0.62)),
                     hex(over(t.statusBackground, t.warn, 0.78)),
                     hex(over(t.statusBackground, t.ok, 0.55)));
+    // 定时发送的红点：骨架期 TitleBar 里 setVisible(false) 且恒不显示，
+    // 接 core 的"定时发送 Running"落地后才会亮——别当成"红点该亮却不亮"的 bug 报（R-373）。
     qss += QStringLiteral("#LiveDot { color: %1; font-size: 10px; }\n").arg(hex(t.err));
+    // 底部署名：小字、低调，不抢内容（R-362）。颜色由状态栏底色合成 55% 白，蓝底上仍可读。
+    qss += QStringLiteral("#CreditLabel { color: %1; font-size: 10px; background: transparent; }\n")
+               .arg(hex(over(t.statusBackground, t.statusText, 0.55)));
     qss += QStringLiteral("#ConfirmBar { color: %1; background: %2; border: 1px solid %3;"
                           " border-radius: 9px; padding: 7px 10px; font-size: 11.5px; }\n")
                .arg(hex(t.warn), hex(over(surface, t.warn, 0.12)), hex(over(surface, t.warn, 0.32)));
@@ -251,13 +256,16 @@ QString ThemeManager::styleSheet() const
     qss += QStringLiteral(
                "#GhostButton { background: %1; border: 1px solid %2; border-radius: 9px;"
                " color: %3; padding: 5px 12px; }\n"
-               "#GhostButton:hover { border-color: %4; color: %5; background: %6; }\n")
+               "#GhostButton:hover { border-color: %4; color: %5; background: %6; }\n"
+               "#GhostButton:disabled { color: %7; background: transparent; border-color: %2; }\n")
                .arg(hex(subtleFill), hex(subtleBorder), hex(t.textSecondary),
-                    hex(over(surface, t.lineStrong, 1.6)), hex(t.textPrimary), hex(over(surface, t.panelAlt, 2.0)));
+                    hex(over(surface, t.lineStrong, 1.6)), hex(t.textPrimary), hex(over(surface, t.panelAlt, 2.0)),
+                    hex(t.textMuted));
     qss += QStringLiteral(
                "#DangerButton { background: %1; border: 1px solid %2; border-radius: 9px;"
-               " color: %3; padding: 5px 12px; }\n")
-               .arg(hex(over(surface, t.err, 0.16)), hex(over(surface, t.err, 0.42)), hex(t.err));
+               " color: %3; padding: 5px 12px; }\n"
+               "#DangerButton:disabled { color: %4; background: transparent; border-color: %2; }\n")
+               .arg(hex(over(surface, t.err, 0.16)), hex(over(surface, t.err, 0.42)), hex(t.err), hex(t.textMuted));
     qss += QStringLiteral(
                "#IconButton { background: transparent; border: none; border-radius: 7px;"
                " color: %1; padding: 3px 6px; }\n"

@@ -18,6 +18,7 @@ namespace gui {
 
 class AppSettings;
 class GlassBackground;
+class PortSelection;
 class SettingsDialog;
 class StatusBarWidget;
 class TitleBar;
@@ -49,10 +50,12 @@ private:
     void scheduleGlassRefresh();
     void refreshStatus();
     void applyConnectionVisual();
-    void updatePortSummary(const QString &port);
+    void updatePortSummary();
+    QString portSummaryText() const;
 
     ThemeManager *m_theme = nullptr;
     AppSettings *m_settings = nullptr;
+    PortSelection *m_ports = nullptr;
     QWidget *m_root = nullptr;
     QWidget *m_body = nullptr;
     GlassBackground *m_glass = nullptr;
@@ -65,7 +68,6 @@ private:
     ViewWaveFirst *m_viewC = nullptr;
     QTimer *m_glassTimer = nullptr;
     QString m_layoutId = QStringLiteral("a");
-    QString m_portSummary = QStringLiteral("未选择端口");
     bool m_skeletonConnected = false; // 骨架期"点过连接"的纯 UI 布尔，不代表任何真实连接
 };
 

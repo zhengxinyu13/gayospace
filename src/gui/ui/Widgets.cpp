@@ -160,6 +160,12 @@ StatusBarWidget::StatusBarWidget(QWidget *parent)
     slider->setFixedWidth(90);
     m_glassSlider = slider;
     layout->addWidget(slider);
+
+    // 界面底部署名（AGENTS.md 第三节硬性约定，R-362）：放在骨架层状态栏，
+    // 三版布局共用同一条状态栏，新增布局不会漏；tests/gui/tst_credit.cpp 逐字比对防误删。
+    auto *credit = new QLabel(QStringLiteral("This software was written by Grayson Zheng."), this);
+    credit->setObjectName(QStringLiteral("CreditLabel"));
+    layout->addWidget(credit);
 }
 
 void StatusBarWidget::setConnection(const QString &text, ConnectionState state)

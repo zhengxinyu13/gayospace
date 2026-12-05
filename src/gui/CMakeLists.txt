@@ -4,6 +4,7 @@ qt_add_library(gayospace_gui_ui STATIC
     ui/ThemeManager.cpp
     ui/AppSettings.cpp
     ui/LayoutIds.cpp
+    ui/PortSelection.cpp
     ui/Widgets.cpp
     ui/WaveCanvas.cpp
     ui/Views.cpp

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QPixmap>
+#include <QRect>
 #include <QWidget>
 
 #include "ui/ThemeManager.h"
@@ -26,9 +27,11 @@ protected:
 private:
     const ThemeTokens *m_tokens = nullptr;
     QPixmap m_blurred;
+    QRect m_captureFrame;      // 上次抓屏时的窗口全局矩形（绘制时据此算位移，R-368）
+    bool m_hasCache = false;
     int m_strength = 60;
     bool m_performanceMode = false;
-    bool m_capturing = false; // 防重入：抓屏期间会 processEvents
+    bool m_capturing = false; // 防重入
 };
 
 } // namespace gui

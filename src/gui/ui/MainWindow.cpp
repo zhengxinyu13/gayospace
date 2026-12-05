@@ -6,6 +6,7 @@
 #include "ui/AppSettings.h"
 #include "ui/GlassBackground.h"
 #include "ui/LayoutIds.h"
+#include "ui/PortSelection.h"
 #include "ui/SettingsDialog.h"
 #include "ui/TitleBar.h"
 #include "ui/Views.h"
@@ -89,9 +90,11 @@ void MainWindow::buildUi()
     bodyLayout->setSpacing(0);
 
     m_stack = new QStackedWidget(body);
-    m_viewA = new ViewClassic(m_theme->tokensPtr(), m_stack);
-    m_viewB = new ViewWorkbench(m_theme->tokensPtr(), m_stack);
-    m_viewC = new ViewWaveFirst(m_theme->tokensPtr(), m_stack);
+    // 端口只有一个来源（R-365）：三版下拉都是它的渲染，状态栏也从它读。
+    m_ports = new PortSelection(this);
+    m_viewA = new ViewClassic(m_theme->tokensPtr(), m_ports, m_stack);
+    m_viewB = new ViewWorkbench(m_theme->tokensPtr(), m_ports, m_stack);
+    m_viewC = new ViewWaveFirst(m_theme->tokensPtr(), m_ports, m_stack);
     m_stack->addWidget(m_viewA);
     m_stack->addWidget(m_viewB);
     m_stack->addWidget(m_viewC);
@@ -130,9 +133,7 @@ void MainWindow::buildUi()
     connect(m_viewB, &ViewWorkbench::connectToggleRequested, this, connectButtonClicked);
     connect(m_viewC, &ViewWaveFirst::connectToggleRequested, this, connectButtonClicked);
 
-    connect(m_viewA, &ViewClassic::portSelectionChanged, this, &MainWindow::updatePortSummary);
-    connect(m_viewB, &ViewWorkbench::portSelectionChanged, this, &MainWindow::updatePortSummary);
-    connect(m_viewC, &ViewWaveFirst::portSelectionChanged, this, &MainWindow::updatePortSummary);
+    connect(m_ports, &PortSelection::changed, this, [this](const QString &) { updatePortSummary(); });
 
     connect(m_status->glassSlider(), &QSlider::valueChanged, this, [this](int value) {
         m_glass->setStrength(value);
@@ -269,8 +270,8 @@ void MainWindow::applyConnectionVisual()
 {
     // 骨架期只有两种诚实的说法：没点过 / 点过但没接线。
     // 绝不显示"● 已连接"和任何计数——那是伪装成真实状态的假数据（R-350）。
-    const QString text = m_skeletonConnected ? QStringLiteral("● 未接线（GUI 尚未接 core）")
-                                             : QStringLiteral("● 未连接");
+    // 文案压到 4 字以内：A 版左栏只有 262px，长句子会被裁（R-370），解释放 tooltip。
+    const QString text = m_skeletonConnected ? QStringLiteral("● 未接线") : QStringLiteral("● 未连接");
     const ConnectionState state = m_skeletonConnected ? ConnectionState::Warn : ConnectionState::Off;
 
     m_viewA->setConnectionState(text, false);
@@ -284,13 +285,17 @@ void MainWindow::applyConnectionVisual()
     }
 }
 
-void MainWindow::updatePortSummary(const QString &port)
+void MainWindow::updatePortSummary()
 {
-    m_portSummary = port.trimmed().isEmpty() ? QStringLiteral("未选择端口")
-                                             : QStringLiteral("%1 · 未打开").arg(port.trimmed());
     if (m_status != nullptr) {
-        m_status->setPortSummary(m_portSummary);
+        m_status->setPortSummary(portSummaryText());
     }
+}
+
+QString MainWindow::portSummaryText() const
+{
+    const QString port = m_ports != nullptr ? m_ports->port().trimmed() : QString();
+    return port.isEmpty() ? QStringLiteral("未选择端口") : QStringLiteral("%1 · 未打开").arg(port);
 }
 
 void MainWindow::refreshStatus()
@@ -298,7 +303,9 @@ void MainWindow::refreshStatus()
     if (m_status == nullptr) {
         return;
     }
-    m_status->setPortSummary(m_portSummary);
+    // 初值也从模型读（R-364）：早期只在"下拉变更"时同步，第一帧就会自相矛盾——
+    // 下拉选着 COM3，状态栏却写"未选择端口"。
+    m_status->setPortSummary(portSummaryText());
     // 没有接线就没有计数：占位符，不是 0。
     m_status->setCounters(QStringLiteral("RX —"), QStringLiteral("TX —"), QStringLiteral("dropped —"),
                           QStringLiteral("bad — · err —"));

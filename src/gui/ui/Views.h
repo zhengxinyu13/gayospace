@@ -17,32 +17,37 @@ class QSpinBox;
 
 namespace gui {
 
+class PortSelection;
 class WaveCanvas;
 
 // 设计债（R-361③，接 core 前必须还）：A/B/C 三版各建一份接收面板与 WaveCanvas，
 // 现在靠"三份常驻不重建"保住切换不丢内容，但它们互不同步。
 // 接 core 时数据只准进单一模型（ChannelStore + 一个日志模型），三份视图只做渲染。
+//
+// 端口不在这个债里（R-365 已还）：三份下拉只是 PortSelection 的渲染，值只有一个。
 
 class ViewClassic : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit ViewClassic(const ThemeTokens *tokens, QWidget *parent = nullptr);
+    ViewClassic(const ThemeTokens *tokens, PortSelection *ports, QWidget *parent = nullptr);
 
     void setTokens(const ThemeTokens *tokens);
     void setConnectionState(const QString &text, bool connected);
 
 signals:
     void connectToggleRequested();
-    void portSelectionChanged(const QString &port);
 
 private:
+    void bindPortCombo(QComboBox *combo);
+
     WaveCanvas *m_wave = nullptr;
     QPlainTextEdit *m_log = nullptr;
     QLineEdit *m_send = nullptr;
     QComboBox *m_port = nullptr;
     QPushButton *m_connect = nullptr;
+    PortSelection *m_ports = nullptr;
 };
 
 class ViewWorkbench : public QWidget
@@ -50,20 +55,22 @@ class ViewWorkbench : public QWidget
     Q_OBJECT
 
 public:
-    explicit ViewWorkbench(const ThemeTokens *tokens, QWidget *parent = nullptr);
+    ViewWorkbench(const ThemeTokens *tokens, PortSelection *ports, QWidget *parent = nullptr);
 
     void setTokens(const ThemeTokens *tokens);
     void setConnectionState(const QString &text, bool connected);
 
 signals:
     void connectToggleRequested();
-    void portSelectionChanged(const QString &port);
 
 private:
+    void bindPortCombo(QComboBox *combo);
+
     WaveCanvas *m_wave = nullptr;
     QPlainTextEdit *m_log = nullptr;
     QComboBox *m_port = nullptr;
     QPushButton *m_connect = nullptr;
+    PortSelection *m_ports = nullptr;
 };
 
 class ViewWaveFirst : public QWidget
@@ -71,7 +78,7 @@ class ViewWaveFirst : public QWidget
     Q_OBJECT
 
 public:
-    explicit ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent = nullptr);
+    ViewWaveFirst(const ThemeTokens *tokens, PortSelection *ports, QWidget *parent = nullptr);
 
     void setTokens(const ThemeTokens *tokens);
     void setConnectionState(const QString &text, bool connected);
@@ -79,13 +86,15 @@ public:
 signals:
     void settingsRequested();
     void connectToggleRequested();
-    void portSelectionChanged(const QString &port);
 
 private:
+    void bindPortCombo(QComboBox *combo);
+
     WaveCanvas *m_wave = nullptr;
     QPlainTextEdit *m_log = nullptr;
     QComboBox *m_port = nullptr;
     QPushButton *m_connect = nullptr;
+    PortSelection *m_ports = nullptr;
 };
 
 } // namespace gui

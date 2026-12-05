@@ -226,7 +226,9 @@ void SettingsDialog::centerOnParent()
     if (owner == nullptr) {
         return;
     }
-    // geometry() 是父坐标系，只有父窗口恰好是顶层时才碰巧等于屏幕坐标；统一走 mapToGlobal（R-360）。
+    // 统一用 mapToGlobal 换算，与 move() 的坐标系一致（R-360）。
+    // 注：本对话框带 Qt::Dialog，本身就是顶层窗口，owner->geometry() 恰恰也是屏幕坐标；
+    // 走 mapToGlobal 只是为了"万一哪天变成子控件也正确"，不是修好了一个坏掉的换算（R-372）。
     const QRect ownerRect(owner->mapToGlobal(QPoint(0, 0)), owner->size());
     move(ownerRect.center() - QPoint(width() / 2, height() / 2));
 }
