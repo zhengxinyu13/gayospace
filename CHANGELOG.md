@@ -5,6 +5,12 @@
 
 ## [未发布]
 
+### GUI 骨架（feature/gui-shell；未合入 main，待 Grayson review）
+
+- 2026-12-05 【变更】GUI 骨架落地：无边框主窗口 + 自绘标题栏（☀/🌙 主题、▦ 布局菜单、⚙ 设置、—/□/× 窗口键）、真玻璃背景（抓桌面→降采样→模糊→圆角绘制，拖动/缩放/显示时重抓）、三版布局 A/B/C（B 版日志 35% / 波形 65%）、设置弹层（主题 / 布局 / 玻璃浓度 / 性能模式）、状态栏；`ThemeManager` 输出 Dark Modern / Light Modern 双主题 QSS 令牌，`AppSettings` 走便携模式 `./config/gayospace.ini`（无 BOM）。新增 `LayoutIds` 白名单归一 + `tests/gui` 三个 exe，ctest 186 → 189。
+- 2026-12-05 【变更】**尚未接 core**：串口打开/关闭、收发、计数、波形均为占位——连接按钮文案"● 未连接"，点开/关只切视觉状态不碰串口；状态栏显示"未选择端口 / RX — / TX —"，发送区预览标注"未接 core，点发送不会真正下发"；波形为 QPainter 正弦占位，面板标签"F-05 · 自绘"，Qwt 未引入（TS-SW §5.1 spike 顺延至接 core 前）。接线按"SessionController 骨架 → 端口枚举/开关 → 日志流 → 发送 → 波形"逐段落地，每段可单独跑通、单独提交。
+- 2026-12-05 【变更】第 67 轮评审（R-350…R-361）修复：假状态诚实化（R-350）、Qwt 标签与 TS 回填（R-351）、玻璃随 move/show 刷新（R-352）、模糊图只存 1/12 小图（R-353）、版本号收敛到 `applicationVersion()`（R-354）、layoutId 归一（R-355）、圆点/确认条/状态栏色走 QSS 令牌（R-356）、确认条预览与端口下拉联动（R-357）、文档同步（R-358）。
+
 ### CLI 端口占用提示统一实现（R-132，PR #25；批准人：Grayson，第 59 轮评审建议按第 40 轮口径走独立分支）
 
 - 2026-12-01 【变更】`formatOpenError(port, kind, detail)` 纯函数落地（cli-core，可单测）——TS:289"打不开端口注明可能被 GUI 或其他程序占用"契约的实现面：占用提示只在 `AccessDenied` 附带（其他错误类型下提示会误导排查方向）；`detail` 为空不产生空括号残迹。**capture 存量违约同笔补齐**（main.cpp 开口失败行改走同一实现，capture 文案会从"capture: cannot open port X (detail)"变为含占用提示的统一行——影响面：仅 stderr 文案，退出码不变）。5 条单测（红笔 b31896a → 绿笔 0ab7ad6；R-316 勘误：原"6 条"误把 test_serial_params.cpp 既有用例的注释改写计入）。④ send 接线将直接调用本函数（open 失败不得走会话兜底文案，R-299）。
