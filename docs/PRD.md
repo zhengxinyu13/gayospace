@@ -66,7 +66,7 @@
 | TODO-006 | 中英文界面切换                                      | 目标用户以中文社区为主，英文界面延后                                               | 待定；触发：海外用户 issue 达到一定数量                           |
 | TODO-007 | 跨平台发布（macOS / Linux）                         | v1.0 仅 Windows 发布与测试；但代码必须从第一天起满足跨平台约束（见 5 节），届时只补平台构建与适配，不做架构重构 | v1.1～v2.0；触发：Grayson 的开发场景落到 mac/Linux，或社区提交平台 PR |
 | TODO-008 | Agent 深度集成（MCP Server / 完整 CLI 命令面）          | CLI 先覆盖采集与发送两类核心场景，MCP、会话管理、波形配置等完整命令面延后                         | v2.0；触发：TODO-007 完成且社区出现 AI 集成需求                  |
-| TODO-009 | NSIS/Inno 安装包制作与安装卸载验收 | v1.0 仅便携 zip（2026-11-16 Grayson 批准）：单机绿色工具安装包增值低、维护成本高 | v1.1；触发：社区出现安装包需求或上 Microsoft Store |
+| TODO-009 | NSIS/Inno 安装包制作与安装卸载验收 | v1.0 仅便携压缩包（2026-11-16 Grayson 批准）：单机绿色工具安装包增值低、维护成本高；**发布格式 = zip + 7z 双格式**（2026-12-05 Grayson 追加：zip 保兼容、7z 供小体积下载） | v1.1；触发：社区出现安装包需求或上 Microsoft Store |
 | TODO-010 | send 驱动下沉 `cli-core`（`runSend` 抽 `SerialChannel&` 重载，`main` 只留构造与流） | ④ 刚接线、无第二调用方；当前 `runSend` 直连 `QSerialTransport`，`DoD ①` 的"`open()` 调用数 = 0"时序断言无载具（只能靠 `--hex` 坏值 + 占住端口的组合判据间接证明，R-318/R-326） | v1.1；触发：GUI 定时发送复用同一驱动，或需补 `open()==0` 时序断言时 |
 
 ### 2.3 不做（Out of Scope）
@@ -116,7 +116,7 @@
 | 技术栈基线        | C++（标准版本在 TS 定）+ Qt6 + CMake，开源依赖仅限宽松许可（MIT/Apache/BSD 等）及 LGPL 系列（**仅动态链接**；Qt LGPLv3、Qwt LGPL）。LGPL 合规义务：随分发附许可文本、保证用户可替换所链接的动态库（2026-11-18 R-04 口径修订） |
 | License      | MIT（本项目代码），发布时附 LICENSE 与第三方依赖清单                                                                                                                                                   |
 | UI 合规        | 所有含 UI 的代码必须包含字符串 `This software was written by Grayson Zheng.`                                                                                                                    |
-| 发布形态         | GitHub Releases 提供 x64 便携版 zip（v1.0 不做安装包，NSIS 见 TODO-009）；**默认便携模式**（2026-11-18 R-01 方案 A）：配置与崩溃转储写解压目录内，目录不可写时回落用户目录并提示；版本号 SemVer，tag 格式 `vX.Y.Z`（单款型无 SKU 后缀） |
+| 发布形态         | GitHub Releases 提供 x64 便携版 zip + 7z 双格式（v1.0 不做安装包，NSIS 见 TODO-009；7z 2026-12-05 Grayson 追加）；**默认便携模式**（2026-11-18 R-01 方案 A）：配置与崩溃转储写解压目录内，目录不可写时回落用户目录并提示；版本号 SemVer，tag 格式 `vX.Y.Z`（单款型无 SKU 后缀） |
 | 文档           | README（安装 / 快速上手 / 协议说明 / 脚本示例）、CHANGELOG                                                                                                                                          |
 
 ## 6. 验收标准（摘要，完整验收方式在 DoD 定）
