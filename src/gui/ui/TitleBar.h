@@ -21,6 +21,8 @@ public:
     void setVersionText(const QString &text);
     void setThemeGlyph(const QString &glyph);
     void setLayoutChecked(const QString &layoutId);
+    void setMaximized(bool maximized);
+    void setLiveIndicator(bool on);
 
 signals:
     void themeToggleRequested();
@@ -38,7 +40,9 @@ private:
     QToolButton *m_layoutButton = nullptr;
     QPushButton *m_themeButton = nullptr;
     QPushButton *m_settingsButton = nullptr;
+    QPushButton *m_maximizeButton = nullptr;
     QLabel *m_version = nullptr;
+    QLabel *m_liveDot = nullptr;
 };
 
 } // namespace gui

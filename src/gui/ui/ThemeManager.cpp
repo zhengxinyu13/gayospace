@@ -203,9 +203,32 @@ QString ThemeManager::styleSheet() const
                "#TitleBar { background: transparent; border-top-left-radius: 18px;"
                " border-top-right-radius: 18px; }\n");
     qss += QStringLiteral("#TitleBar QLabel { background: transparent; }\n");
-    qss += QStringLiteral("#StatusBar { background: %1; }\n").arg(hex(t.statusBackground));
+    qss += QStringLiteral("#StatusBar { background: %1; border-bottom-left-radius: 18px;"
+                          " border-bottom-right-radius: 18px; }\n")
+               .arg(hex(t.statusBackground));
     qss += QStringLiteral("#StatusBar QLabel { color: %1; background: transparent; }\n")
                .arg(hex(t.statusText));
+    // 连接态走令牌，不在控件里写死颜色（R-356）：Off 弱白 / Warn 亮黄 / Connected 亮绿。
+    // 都从状态栏底色合成，保证蓝底上的可读性（纯 textMuted 在 #007acc 上对比不够）。
+    qss += QStringLiteral(
+               "#ConnectionLabel[state=\"off\"] { color: %1; }\n"
+               "#ConnectionLabel[state=\"warn\"] { color: %2; }\n"
+               "#ConnectionLabel[state=\"connected\"] { color: %3; }\n")
+               .arg(hex(over(t.statusBackground, QColor(255, 255, 255), 0.62)),
+                    hex(over(t.statusBackground, t.warn, 0.78)),
+                    hex(over(t.statusBackground, t.ok, 0.55)));
+    qss += QStringLiteral("#LiveDot { color: %1; font-size: 10px; }\n").arg(hex(t.err));
+    qss += QStringLiteral("#ConfirmBar { color: %1; background: %2; border: 1px solid %3;"
+                          " border-radius: 9px; padding: 7px 10px; font-size: 11.5px; }\n")
+               .arg(hex(t.warn), hex(over(surface, t.warn, 0.12)), hex(over(surface, t.warn, 0.32)));
+    // 通道色点：属性选择器让切主题时随全局 QSS 重刷（R-356）。
+    qss += QStringLiteral(
+               "QLabel[channel=\"0\"] { background: %1; border-radius: 3px; }\n"
+               "QLabel[channel=\"1\"] { background: %2; border-radius: 3px; }\n"
+               "QLabel[channel=\"2\"] { background: %3; border-radius: 3px; }\n"
+               "QLabel[channel=\"3\"] { background: %4; border-radius: 3px; }\n"
+               "QLabel[channel=\"4\"] { background: %5; border-radius: 3px; }\n")
+               .arg(hex(t.channel0), hex(t.channel1), hex(t.channel2), hex(t.channel3), hex(t.textMuted));
 
     qss += QStringLiteral(
                "#LogView { background: %1; border: 1px solid %2; border-radius: 10px; padding: 8px;"
@@ -290,10 +313,11 @@ QString ThemeManager::styleSheet() const
     qss += QStringLiteral("QSlider::groove:horizontal { height: 4px; background: %1; border-radius: 2px; }\n")
                .arg(hex(over(t.statusBackground, QColor(255, 255, 255), 0.35)));
     qss += QStringLiteral("QSlider::handle:horizontal { width: 14px; margin: -6px 0; border-radius: 7px;"
-                          " background: %1; }\n")
-               .arg(QStringLiteral("#ffffff"));
-    qss += QStringLiteral("QSlider::sub-page:horizontal { background: %1; border-radius: 2px; }\n")
-               .arg(QStringLiteral("#ffffff"));
+                          " background: #ffffff; }\n");
+    qss += QStringLiteral("QSlider::sub-page:horizontal { background: #ffffff; border-radius: 2px; }\n");
+    qss += QStringLiteral(
+               "#AccentButton[connected=\"true\"] { border-color: %1; }\n")
+               .arg(hex(over(surface, t.accentLine, 2.0)));
 
     qss += QStringLiteral(
                "#SettingsDialog { background: %1; border: 1px solid %2; border-radius: 16px; }\n"

@@ -15,6 +15,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -78,12 +79,12 @@ QWidget *makePeriodCapsule(const QString &label, const QString &value, const QSt
 
 QWidget *makeChannelList(const gui::ThemeTokens *tokens, QWidget *parent, int rows)
 {
+    Q_UNUSED(tokens); // 取色全部走 QSS 的 channel 属性选择器
     auto *wrap = new QWidget(parent);
     auto *layout = new QVBoxLayout(wrap);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
 
-    const QColor colors[4] = {tokens->channel0, tokens->channel1, tokens->channel2, tokens->channel3};
     for (int i = 0; i < rows; ++i) {
         auto *row = new QWidget(wrap);
         auto *rowLayout = new QHBoxLayout(row);
@@ -92,10 +93,9 @@ QWidget *makeChannelList(const gui::ThemeTokens *tokens, QWidget *parent, int ro
 
         auto *dot = new QLabel(row);
         dot->setFixedSize(10, 10);
-        // 第 5 行（CH4）原型里是"未启用"，用弱化灰而不是复用 CH0 的青色。
-        const QColor dotColor = i < 4 ? colors[i] : tokens->textMuted;
-        dot->setStyleSheet(QStringLiteral("background: %1; border-radius: 3px;")
-                               .arg(dotColor.name(QColor::HexRgb)));
+        // 颜色改由 QSS 按 channel 属性取令牌（R-356）：切主题时随全局样式重刷，
+        // 不再在构造期把亮色固化成 inline styleSheet。
+        dot->setProperty("channel", i);
         rowLayout->addWidget(dot);
 
         auto *name = new QLabel(QStringLiteral("CH%1").arg(i), row);
@@ -114,21 +114,38 @@ QWidget *makeChannelList(const gui::ThemeTokens *tokens, QWidget *parent, int ro
 
 QPushButton *makeConnectButton(QWidget *parent)
 {
-    auto *button = qobject_cast<QPushButton *>(makeButton(QStringLiteral("● 已连接 · COM3"), QStringLiteral("accent"), parent));
-    if (button != nullptr) {
-        button->setFixedHeight(32);
-    }
+    auto *button = makeButton(QStringLiteral("● 未连接"), QStringLiteral("accent"), parent);
+    button->setFixedHeight(32);
+    button->setToolTip(QStringLiteral("骨架期占位：尚未接 core 的 SerialChannel（R-350）"));
     return button;
 }
 
+// 发送前预览条：内容跟输入框实时联动，并明确标注"未接 core、不会真发"（R-350/R-357）。
 QLabel *makeConfirmBar(QWidget *parent)
 {
-    auto *bar = new QLabel(QStringLiteral("⚠ 即将向 COM3 发送：01 02 03 AA（共 4 字节），启动定时前请确认内容"), parent);
+    auto *bar = new QLabel(parent);
+    bar->setObjectName(QStringLiteral("ConfirmBar"));
     bar->setWordWrap(true);
-    bar->setStyleSheet(QStringLiteral("color: #ffb84c; background: rgba(255,184,76,0.12);"
-                                      " border: 1px solid rgba(255,184,76,0.32); border-radius: 9px;"
-                                      " padding: 7px 10px; font-size: 11.5px;"));
     return bar;
+}
+
+void bindSendPreview(QLineEdit *input, QLabel *bar)
+{
+    if (input == nullptr || bar == nullptr) {
+        return;
+    }
+    auto update = [input, bar]() {
+        const QString payload = input->text().trimmed();
+        int bytes = 0;
+        if (!payload.isEmpty()) {
+            bytes = payload.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts).size();
+        }
+        bar->setText(QStringLiteral("⚠ 预览（按空白分词估算）：%1 → %2 字节 · 未接 core，点发送不会真正下发")
+                         .arg(payload.isEmpty() ? QStringLiteral("（空）") : payload)
+                         .arg(bytes));
+    };
+    QObject::connect(input, &QLineEdit::textChanged, bar, update);
+    update();
 }
 
 Panel *makeSerialPanel(QWidget *parent, QComboBox **portOut, QPushButton **connectOut)
@@ -137,8 +154,9 @@ Panel *makeSerialPanel(QWidget *parent, QComboBox **portOut, QPushButton **conne
     auto *body = panel->body();
 
     auto *port = new QComboBox(panel);
-    port->addItems({QStringLiteral("COM3 · USB-SERIAL CH340"), QStringLiteral("COM4 · CH340"),
-                    QStringLiteral("刷新端口…")});
+    // "刷新端口…"曾是下拉里的一个假动作项（选它只是把当前端口变成一句标语，R-357），
+    // 骨架期直接去掉，等接 core 的 list-ports 再以按钮形式回归。
+    port->addItems({QStringLiteral("COM3 · USB-SERIAL CH340"), QStringLiteral("COM4 · CH340")});
     body->addWidget(makeField(QStringLiteral("端口"), port, panel));
 
     auto *baud = new QComboBox(panel);
@@ -259,7 +277,9 @@ Panel *makeSendPanel(QWidget *parent, QLineEdit **sendOut)
     input->setMinimumHeight(38);
     body->addWidget(input);
 
-    body->addWidget(makeConfirmBar(panel));
+    auto *confirm = makeConfirmBar(panel);
+    bindSendPreview(input, confirm);
+    body->addWidget(confirm);
 
     auto *quick = new QHBoxLayout();
     quick->setSpacing(6);
@@ -268,9 +288,7 @@ Panel *makeSendPanel(QWidget *parent, QLineEdit **sendOut)
                                     QStringLiteral("+ 固定到快捷按钮")};
     for (const QString &item : quickItems) {
         auto *button = makeButton(item, QStringLiteral("ghost"), panel);
-        if (button != nullptr) {
-            button->setFixedHeight(26);
-        }
+        button->setFixedHeight(26);
         quick->addWidget(button);
     }
     quick->addStretch(1);
@@ -284,7 +302,8 @@ Panel *makeSendPanel(QWidget *parent, QLineEdit **sendOut)
 
 Panel *makeWavePanel(const gui::ThemeTokens *tokens, QWidget *parent, gui::WaveCanvas **waveOut)
 {
-    auto *panel = new Panel(QStringLiteral("实时波形"), QStringLiteral("F-05 · Qwt"), parent);
+    auto *panel = new Panel(QStringLiteral("实时波形"), QStringLiteral("F-05 · 自绘"), parent);
+    panel->setToolTip(QStringLiteral("骨架期 QPainter 占位；Qwt 待接（TS-SW 5.2 spike 未做）"));
     panel->addHeaderWidget(makeButton(QStringLiteral("暂停"), QStringLiteral("ghost"), panel));
     panel->addHeaderWidget(makeButton(QStringLiteral("自适应"), QStringLiteral("ghost"), panel));
 
@@ -337,13 +356,18 @@ ViewClassic::ViewClassic(const ThemeTokens *tokens, QWidget *parent)
     layout->addWidget(right);
 
     connect(m_connect, &QPushButton::clicked, this, &ViewClassic::connectToggleRequested);
+    connect(m_port, &QComboBox::currentTextChanged, this, &ViewClassic::portSelectionChanged);
 }
 
 void ViewClassic::setTokens(const ThemeTokens *tokens)
 {
-    if (m_wave != nullptr) {
-        m_wave->setTokens(tokens);
-    }
+    m_wave->setTokens(tokens);
+}
+
+void ViewClassic::setConnectionState(const QString &text, bool connected)
+{
+    m_connect->setText(text);
+    m_connect->setProperty("connected", connected);
 }
 
 ViewWorkbench::ViewWorkbench(const ThemeTokens *tokens, QWidget *parent)
@@ -358,6 +382,7 @@ ViewWorkbench::ViewWorkbench(const ThemeTokens *tokens, QWidget *parent)
     topRow->setSpacing(10);
     auto *port = new QComboBox(top);
     port->addItems({QStringLiteral("COM3 · CH340"), QStringLiteral("COM4 · CH340")});
+    m_port = port;
     auto *baud = new QComboBox(top);
     baud->addItems({QStringLiteral("9600"), QStringLiteral("115200"), QStringLiteral("921600")});
     baud->setCurrentIndex(1);
@@ -408,13 +433,18 @@ ViewWorkbench::ViewWorkbench(const ThemeTokens *tokens, QWidget *parent)
     layout->addWidget(bottom);
 
     connect(m_connect, &QPushButton::clicked, this, &ViewWorkbench::connectToggleRequested);
+    connect(m_port, &QComboBox::currentTextChanged, this, &ViewWorkbench::portSelectionChanged);
 }
 
 void ViewWorkbench::setTokens(const ThemeTokens *tokens)
 {
-    if (m_wave != nullptr) {
-        m_wave->setTokens(tokens);
-    }
+    m_wave->setTokens(tokens);
+}
+
+void ViewWorkbench::setConnectionState(const QString &text, bool connected)
+{
+    m_connect->setText(text);
+    m_connect->setProperty("connected", connected);
 }
 
 ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent)
@@ -433,18 +463,14 @@ ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent)
     const QStringList glyphs = {QStringLiteral("∿"), QStringLiteral("▤"), QStringLiteral("{}")};
     for (const QString &glyph : glyphs) {
         auto *button = makeButton(glyph, QStringLiteral("icon"), nav);
-        if (button != nullptr) {
-            button->setFixedSize(44, 44);
-            button->setStyleSheet(QStringLiteral("font-size: 17px;"));
-        }
+        button->setFixedSize(44, 44);
+        button->setStyleSheet(QStringLiteral("font-size: 17px;"));
         navLayout->addWidget(button, 0, Qt::AlignHCenter);
     }
     auto *settingsNav = makeButton(QStringLiteral("⚙\uFE0E"), QStringLiteral("icon"), nav);
-    if (settingsNav != nullptr) {
-        settingsNav->setFixedSize(44, 44);
-        settingsNav->setStyleSheet(QStringLiteral("font-size: 17px;"));
-        connect(settingsNav, &QPushButton::clicked, this, &ViewWaveFirst::settingsRequested);
-    }
+    settingsNav->setFixedSize(44, 44);
+    settingsNav->setStyleSheet(QStringLiteral("font-size: 17px;"));
+    connect(settingsNav, &QPushButton::clicked, this, &ViewWaveFirst::settingsRequested);
     navLayout->addWidget(settingsNav, 0, Qt::AlignHCenter);
     navLayout->addStretch(1);
     layout->addWidget(nav);
@@ -459,6 +485,7 @@ ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent)
     stripRow->setSpacing(10);
     auto *port = new QComboBox(strip);
     port->addItems({QStringLiteral("COM3 · 115200"), QStringLiteral("COM4 · 115200")});
+    m_port = port;
     auto *protocol = new QComboBox(strip);
     protocol->addItems({QStringLiteral("JustFloat · 8ch · 1000Hz")});
     auto *autoReconnect = new QCheckBox(QStringLiteral("自动重连"), strip);
@@ -468,9 +495,6 @@ ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent)
     stripRow->addWidget(autoReconnect);
     stripRow->addStretch(1);
     m_connect = makeConnectButton(strip);
-    if (m_connect != nullptr) {
-        m_connect->setText(QStringLiteral("● 已连接"));
-    }
     stripRow->addWidget(m_connect);
     strip->body()->addLayout(stripRow);
     mainLayout->addWidget(strip);
@@ -491,13 +515,18 @@ ViewWaveFirst::ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent)
     layout->addWidget(main, 1);
 
     connect(m_connect, &QPushButton::clicked, this, &ViewWaveFirst::connectToggleRequested);
+    connect(m_port, &QComboBox::currentTextChanged, this, &ViewWaveFirst::portSelectionChanged);
 }
 
 void ViewWaveFirst::setTokens(const ThemeTokens *tokens)
 {
-    if (m_wave != nullptr) {
-        m_wave->setTokens(tokens);
-    }
+    m_wave->setTokens(tokens);
+}
+
+void ViewWaveFirst::setConnectionState(const QString &text, bool connected)
+{
+    m_connect->setText(text);
+    m_connect->setProperty("connected", connected);
 }
 
 } // namespace gui

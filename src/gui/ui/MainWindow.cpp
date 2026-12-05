@@ -5,17 +5,21 @@
 
 #include "ui/AppSettings.h"
 #include "ui/GlassBackground.h"
+#include "ui/LayoutIds.h"
 #include "ui/SettingsDialog.h"
 #include "ui/TitleBar.h"
 #include "ui/Views.h"
 #include "ui/Widgets.h"
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QEvent>
+#include <QMoveEvent>
 #include <QMouseEvent>
 #include <QResizeEvent>
 #include <QScreen>
 #include <QShortcut>
+#include <QShowEvent>
 #include <QSlider>
 #include <QStackedWidget>
 #include <QTimer>
@@ -23,17 +27,6 @@
 #include <QWindow>
 
 namespace {
-
-QString layoutDisplayName(const QString &id)
-{
-    if (id == QLatin1String("b")) {
-        return QStringLiteral("B · 左右工作台");
-    }
-    if (id == QLatin1String("c")) {
-        return QStringLiteral("C · 波形优先");
-    }
-    return QStringLiteral("A · 经典三栏");
-}
 
 constexpr int kResizeMargin = 6;
 constexpr int kMaximizedMargin = 8;
@@ -50,7 +43,6 @@ MainWindow::MainWindow(ThemeManager *theme, AppSettings *settings, QWidget *pare
 {
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
     setAttribute(Qt::WA_TranslucentBackground, true);
-    setWindowTitle(QStringLiteral("GayoSpace"));
     resize(1280, 800);
 
     buildUi();
@@ -65,12 +57,10 @@ MainWindow::MainWindow(ThemeManager *theme, AppSettings *settings, QWidget *pare
     if (m_settings != nullptr) {
         m_glass->setStrength(m_settings->glassStrength());
         m_glass->setPerformanceMode(m_settings->performanceMode());
-        if (m_status != nullptr) {
-            if (auto *slider = qobject_cast<QSlider *>(m_status->glassSlider()); slider != nullptr) {
-                slider->setValue(m_settings->glassStrength());
-            }
-        }
+        m_status->glassSlider()->setValue(m_settings->glassStrength());
     }
+
+    applyConnectionVisual();
     refreshStatus();
 }
 
@@ -125,29 +115,41 @@ void MainWindow::buildUi()
         } else {
             showMaximized();
         }
+        m_titleBar->setMaximized(isMaximized());
     });
     connect(m_titleBar, &TitleBar::closeRequested, this, &MainWindow::close);
 
     connect(m_viewC, &ViewWaveFirst::settingsRequested, this, &MainWindow::openSettings);
 
-    auto connectButtonClicked = [this]() { m_connected = !m_connected; refreshStatus(); };
+    // 骨架期点击连接只切换"未接线"文案，不伪造已连接/已收数（R-350）。
+    auto connectButtonClicked = [this]() {
+        m_skeletonConnected = !m_skeletonConnected;
+        applyConnectionVisual();
+    };
     connect(m_viewA, &ViewClassic::connectToggleRequested, this, connectButtonClicked);
     connect(m_viewB, &ViewWorkbench::connectToggleRequested, this, connectButtonClicked);
     connect(m_viewC, &ViewWaveFirst::connectToggleRequested, this, connectButtonClicked);
 
-    if (auto *slider = qobject_cast<QSlider *>(m_status->glassSlider()); slider != nullptr) {
-        connect(slider, &QSlider::valueChanged, this, [this](int value) {
-            m_glass->setStrength(value);
-            if (m_settings != nullptr) {
-                m_settings->setGlassStrength(value);
-                m_settings->sync();
-            }
-        });
-    }
+    connect(m_viewA, &ViewClassic::portSelectionChanged, this, &MainWindow::updatePortSummary);
+    connect(m_viewB, &ViewWorkbench::portSelectionChanged, this, &MainWindow::updatePortSummary);
+    connect(m_viewC, &ViewWaveFirst::portSelectionChanged, this, &MainWindow::updatePortSummary);
 
-    installEventFilter(this);
+    connect(m_status->glassSlider(), &QSlider::valueChanged, this, [this](int value) {
+        m_glass->setStrength(value);
+        if (m_settings != nullptr) {
+            m_settings->setGlassStrength(value);
+            m_settings->sync();
+        }
+    });
+
+    // 只在 m_root 上装过滤器：边缘缩放命中的是中央控件的留白，给 this 装一条永不命中的过滤器是死代码（R-360）。
     m_root->installEventFilter(this);
-    m_titleBar->setVersionText(QStringLiteral("v0.1.0"));
+
+    // 版本号只有一个来源（R-354）：applicationVersion() 由 main() 从 PROJECT_VERSION 注入。
+    const QString version = QCoreApplication::applicationVersion();
+    m_titleBar->setVersionText(version.isEmpty() ? QString() : QStringLiteral("v%1").arg(version));
+    setWindowTitle(version.isEmpty() ? QStringLiteral("GayoSpace")
+                                     : QStringLiteral("GayoSpace v%1").arg(version));
 
     // 键盘落点（对齐 VS Code 习惯）：Ctrl+, 打开设置，Ctrl+1/2/3 直切三版布局。
     auto *settingsShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+,")), this);
@@ -201,14 +203,9 @@ void MainWindow::applyTheme()
 
 void MainWindow::applyLayout(const QString &layoutId, bool persist)
 {
-    const QString id = layoutId.trimmed().toLower();
-    int index = 0;
-    if (id == QLatin1String("b")) {
-        index = 1;
-    } else if (id == QLatin1String("c")) {
-        index = 2;
-    }
-    m_layoutId = id.isEmpty() ? QStringLiteral("a") : id;
+    // 白名单归一（R-355）：非法值一律回到 a，且不再把脏值写回配置。
+    m_layoutId = normalizeLayoutId(layoutId);
+    const int index = layoutIndexForId(m_layoutId);
     if (m_stack != nullptr) {
         m_stack->setCurrentIndex(index);
     }
@@ -244,9 +241,7 @@ void MainWindow::openSettings()
                 [this](const QString &id) { applyLayout(id, true); });
         connect(m_dialog, &SettingsDialog::glassStrengthChanged, this, [this](int value) {
             m_glass->setStrength(value);
-            if (auto *slider = qobject_cast<QSlider *>(m_status->glassSlider()); slider != nullptr) {
-                slider->setValue(value);
-            }
+            m_status->glassSlider()->setValue(value);
             if (m_settings != nullptr) {
                 m_settings->setGlassStrength(value);
                 m_settings->sync();
@@ -270,15 +265,43 @@ void MainWindow::openSettings()
     m_dialog->activateWindow();
 }
 
+void MainWindow::applyConnectionVisual()
+{
+    // 骨架期只有两种诚实的说法：没点过 / 点过但没接线。
+    // 绝不显示"● 已连接"和任何计数——那是伪装成真实状态的假数据（R-350）。
+    const QString text = m_skeletonConnected ? QStringLiteral("● 未接线（GUI 尚未接 core）")
+                                             : QStringLiteral("● 未连接");
+    const ConnectionState state = m_skeletonConnected ? ConnectionState::Warn : ConnectionState::Off;
+
+    m_viewA->setConnectionState(text, false);
+    m_viewB->setConnectionState(text, false);
+    m_viewC->setConnectionState(text, false);
+    if (m_status != nullptr) {
+        m_status->setConnection(text, state);
+    }
+    if (m_titleBar != nullptr) {
+        m_titleBar->setLiveIndicator(false);
+    }
+}
+
+void MainWindow::updatePortSummary(const QString &port)
+{
+    m_portSummary = port.trimmed().isEmpty() ? QStringLiteral("未选择端口")
+                                             : QStringLiteral("%1 · 未打开").arg(port.trimmed());
+    if (m_status != nullptr) {
+        m_status->setPortSummary(m_portSummary);
+    }
+}
+
 void MainWindow::refreshStatus()
 {
     if (m_status == nullptr) {
         return;
     }
-    m_status->setConnection(m_connected ? QStringLiteral("● 已连接") : QStringLiteral("● 未连接"), m_connected);
-    m_status->setPortSummary(QStringLiteral("COM3 · 115200 · 8N1"));
-    m_status->setCounters(QStringLiteral("RX 36.0 kB"), QStringLiteral("TX 1.2 kB"),
-                          QStringLiteral("dropped 0 · rx_dropped 0"), QStringLiteral("bad 0 · err 0"));
+    m_status->setPortSummary(m_portSummary);
+    // 没有接线就没有计数：占位符，不是 0。
+    m_status->setCounters(QStringLiteral("RX —"), QStringLiteral("TX —"), QStringLiteral("dropped —"),
+                          QStringLiteral("bad — · err —"));
 }
 
 void MainWindow::scheduleGlassRefresh()
@@ -298,6 +321,22 @@ void MainWindow::resizeEvent(QResizeEvent *event)
     if (m_body != nullptr && m_body->layout() != nullptr) {
         m_body->layout()->setContentsMargins(margin, 8, margin, 10);
     }
+    m_titleBar->setMaximized(isMaximized());
+    scheduleGlassRefresh();
+}
+
+void MainWindow::moveEvent(QMoveEvent *event)
+{
+    QMainWindow::moveEvent(event);
+    // 拖动窗口只发 QMoveEvent（标题栏走 startSystemMove）；漏了这条，模糊图会跟着窗口一起平移，
+    // 看起来像一张冻结的桌面截图被拖着走（R-352）。
+    scheduleGlassRefresh();
+}
+
+void MainWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    // 构造期抓屏时窗口还没显示，抓的是构造位置下的桌面；首次显示后必须重抓一次（R-352）。
     scheduleGlassRefresh();
 }
 
@@ -309,7 +348,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             const QPoint pos = mouse->position().toPoint();
             const int w = width();
             const int h = height();
-            Qt::Edges edges;
+            Qt::Edges edges = Qt::Edges();
             if (pos.x() <= kResizeMargin) {
                 edges |= Qt::LeftEdge;
             }
@@ -329,11 +368,6 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
     }
     return QMainWindow::eventFilter(watched, event);
-}
-
-void MainWindow::mousePressEvent(QMouseEvent *event)
-{
-    QMainWindow::mousePressEvent(event);
 }
 
 } // namespace gui

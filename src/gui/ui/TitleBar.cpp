@@ -37,13 +37,15 @@ TitleBar::TitleBar(QWidget *parent)
     appName->setStyleSheet(QStringLiteral("font-weight: 600; font-size: 13px;"));
     layout->addWidget(appName);
 
-    m_version = new QLabel(QStringLiteral("v0.1.0"), this);
+    m_version = new QLabel(this);
     m_version->setObjectName(QStringLiteral("MutedLabel"));
     layout->addWidget(m_version);
 
     auto *liveDot = new QLabel(QStringLiteral("●"), this);
-    liveDot->setToolTip(QStringLiteral("定时发送运行中"));
-    liveDot->setStyleSheet(QStringLiteral("color: #ff6b81; font-size: 10px;"));
+    liveDot->setObjectName(QStringLiteral("LiveDot"));
+    liveDot->setToolTip(QStringLiteral("定时发送运行中（骨架期恒隐：未接 core，不显示任何假状态）"));
+    liveDot->setVisible(false);
+    m_liveDot = liveDot;
     layout->addWidget(liveDot);
 
     layout->addStretch(1);
@@ -100,18 +102,21 @@ TitleBar::TitleBar(QWidget *parent)
 
     auto *minimize = new QPushButton(QStringLiteral("—"), this);
     minimize->setObjectName(QStringLiteral("IconButton"));
+    minimize->setToolTip(QStringLiteral("最小化"));
     minimize->setFixedSize(30, 26);
     connect(minimize, &QPushButton::clicked, this, &TitleBar::minimizeRequested);
     layout->addWidget(minimize);
 
-    auto *maximize = new QPushButton(QStringLiteral("□"), this);
-    maximize->setObjectName(QStringLiteral("IconButton"));
-    maximize->setFixedSize(30, 26);
-    connect(maximize, &QPushButton::clicked, this, &TitleBar::maximizeToggleRequested);
-    layout->addWidget(maximize);
+    m_maximizeButton = new QPushButton(QStringLiteral("□"), this);
+    m_maximizeButton->setObjectName(QStringLiteral("IconButton"));
+    m_maximizeButton->setToolTip(QStringLiteral("最大化"));
+    m_maximizeButton->setFixedSize(30, 26);
+    connect(m_maximizeButton, &QPushButton::clicked, this, &TitleBar::maximizeToggleRequested);
+    layout->addWidget(m_maximizeButton);
 
     auto *close = new QPushButton(QStringLiteral("✕"), this);
     close->setObjectName(QStringLiteral("CloseButton"));
+    close->setToolTip(QStringLiteral("关闭"));
     close->setFixedSize(30, 26);
     connect(close, &QPushButton::clicked, this, &TitleBar::closeRequested);
     layout->addWidget(close);
@@ -139,6 +144,22 @@ void TitleBar::setLayoutChecked(const QString &layoutId)
         if (action->isCheckable()) {
             action->setChecked(action->data().toString() == layoutId);
         }
+    }
+}
+
+void TitleBar::setMaximized(bool maximized)
+{
+    if (m_maximizeButton == nullptr) {
+        return;
+    }
+    m_maximizeButton->setText(maximized ? QStringLiteral("❐") : QStringLiteral("□"));
+    m_maximizeButton->setToolTip(maximized ? QStringLiteral("还原") : QStringLiteral("最大化"));
+}
+
+void TitleBar::setLiveIndicator(bool on)
+{
+    if (m_liveDot != nullptr) {
+        m_liveDot->setVisible(on);
     }
 }
 

@@ -8,9 +8,9 @@
 
 #include "ui/ThemeManager.h"
 
-class QMouseEvent;
 class QMoveEvent;
 class QResizeEvent;
+class QShowEvent;
 class QStackedWidget;
 class QTimer;
 
@@ -38,7 +38,8 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
-    void mousePressEvent(QMouseEvent *event) override;
+    void moveEvent(QMoveEvent *event) override;
+    void showEvent(QShowEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
@@ -47,6 +48,8 @@ private:
     void toggleTheme();
     void scheduleGlassRefresh();
     void refreshStatus();
+    void applyConnectionVisual();
+    void updatePortSummary(const QString &port);
 
     ThemeManager *m_theme = nullptr;
     AppSettings *m_settings = nullptr;
@@ -62,7 +65,8 @@ private:
     ViewWaveFirst *m_viewC = nullptr;
     QTimer *m_glassTimer = nullptr;
     QString m_layoutId = QStringLiteral("a");
-    bool m_connected = false;
+    QString m_portSummary = QStringLiteral("未选择端口");
+    bool m_skeletonConnected = false; // 骨架期"点过连接"的纯 UI 布尔，不代表任何真实连接
 };
 
 } // namespace gui

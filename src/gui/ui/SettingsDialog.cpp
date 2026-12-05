@@ -10,7 +10,9 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPoint>
 #include <QPushButton>
+#include <QRect>
 #include <QSlider>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -224,7 +226,8 @@ void SettingsDialog::centerOnParent()
     if (owner == nullptr) {
         return;
     }
-    const QRect ownerRect = owner->geometry();
+    // geometry() 是父坐标系，只有父窗口恰好是顶层时才碰巧等于屏幕坐标；统一走 mapToGlobal（R-360）。
+    const QRect ownerRect(owner->mapToGlobal(QPoint(0, 0)), owner->size());
     move(ownerRect.center() - QPoint(width() / 2, height() / 2));
 }
 

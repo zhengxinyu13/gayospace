@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QString>
 #include <QWidget>
 
 #include "ui/ThemeManager.h"
@@ -18,6 +19,10 @@ namespace gui {
 
 class WaveCanvas;
 
+// 设计债（R-361③，接 core 前必须还）：A/B/C 三版各建一份接收面板与 WaveCanvas，
+// 现在靠"三份常驻不重建"保住切换不丢内容，但它们互不同步。
+// 接 core 时数据只准进单一模型（ChannelStore + 一个日志模型），三份视图只做渲染。
+
 class ViewClassic : public QWidget
 {
     Q_OBJECT
@@ -26,9 +31,11 @@ public:
     explicit ViewClassic(const ThemeTokens *tokens, QWidget *parent = nullptr);
 
     void setTokens(const ThemeTokens *tokens);
+    void setConnectionState(const QString &text, bool connected);
 
 signals:
     void connectToggleRequested();
+    void portSelectionChanged(const QString &port);
 
 private:
     WaveCanvas *m_wave = nullptr;
@@ -46,13 +53,16 @@ public:
     explicit ViewWorkbench(const ThemeTokens *tokens, QWidget *parent = nullptr);
 
     void setTokens(const ThemeTokens *tokens);
+    void setConnectionState(const QString &text, bool connected);
 
 signals:
     void connectToggleRequested();
+    void portSelectionChanged(const QString &port);
 
 private:
     WaveCanvas *m_wave = nullptr;
     QPlainTextEdit *m_log = nullptr;
+    QComboBox *m_port = nullptr;
     QPushButton *m_connect = nullptr;
 };
 
@@ -64,14 +74,17 @@ public:
     explicit ViewWaveFirst(const ThemeTokens *tokens, QWidget *parent = nullptr);
 
     void setTokens(const ThemeTokens *tokens);
+    void setConnectionState(const QString &text, bool connected);
 
 signals:
     void settingsRequested();
     void connectToggleRequested();
+    void portSelectionChanged(const QString &port);
 
 private:
     WaveCanvas *m_wave = nullptr;
     QPlainTextEdit *m_log = nullptr;
+    QComboBox *m_port = nullptr;
     QPushButton *m_connect = nullptr;
 };
 

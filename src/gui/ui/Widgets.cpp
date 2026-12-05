@@ -4,11 +4,11 @@
 #include "ui/Widgets.h"
 
 #include <QButtonGroup>
-#include <QCheckBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
 #include <QSlider>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -55,11 +55,6 @@ void Panel::addHeaderWidget(QWidget *widget)
     }
 }
 
-void Panel::addHeaderStretch()
-{
-    m_header->addStretch(1);
-}
-
 QWidget *makeField(const QString &label, QWidget *control, QWidget *parent)
 {
     auto *wrap = new QWidget(parent);
@@ -104,6 +99,8 @@ QWidget *makeSegmented(const QStringList &items, int checkedIndex, QWidget *pare
     layout->setSpacing(4);
 
     auto *group = new QButtonGroup(wrap);
+    // 组必须能被调用方取到：早期局部变量直接丢，三段控件选了无人可读（R-357）。
+    group->setObjectName(QStringLiteral("SegGroup"));
     group->setExclusive(true);
     for (int i = 0; i < items.size(); ++i) {
         auto *button = new QToolButton(wrap);
@@ -119,6 +116,14 @@ QWidget *makeSegmented(const QStringList &items, int checkedIndex, QWidget *pare
     return wrap;
 }
 
+QButtonGroup *segmentGroup(QWidget *segmented)
+{
+    if (segmented == nullptr) {
+        return nullptr;
+    }
+    return segmented->findChild<QButtonGroup *>(QStringLiteral("SegGroup"));
+}
+
 StatusBarWidget::StatusBarWidget(QWidget *parent)
     : QWidget(parent)
 {
@@ -130,11 +135,13 @@ StatusBarWidget::StatusBarWidget(QWidget *parent)
     layout->setSpacing(14);
 
     m_connection = new QLabel(QStringLiteral("● 未连接"), this);
-    m_ports = new QLabel(QStringLiteral("COM3 · 115200 · 8N1"), this);
-    m_rx = new QLabel(QStringLiteral("RX 0 B"), this);
-    m_tx = new QLabel(QStringLiteral("TX 0 B"), this);
-    m_dropped = new QLabel(QStringLiteral("dropped 0 · rx_dropped 0"), this);
-    m_parse = new QLabel(QStringLiteral("bad 0 · err 0"), this);
+    m_connection->setObjectName(QStringLiteral("ConnectionLabel"));
+    // 骨架期不陈述任何不存在的连接状态（R-350）：端口/计数一律占位符。
+    m_ports = new QLabel(QStringLiteral("未选择端口"), this);
+    m_rx = new QLabel(QStringLiteral("RX —"), this);
+    m_tx = new QLabel(QStringLiteral("TX —"), this);
+    m_dropped = new QLabel(QStringLiteral("dropped —"), this);
+    m_parse = new QLabel(QStringLiteral("bad — · err —"), this);
 
     layout->addWidget(m_connection);
     layout->addWidget(m_ports);
@@ -155,11 +162,19 @@ StatusBarWidget::StatusBarWidget(QWidget *parent)
     layout->addWidget(slider);
 }
 
-void StatusBarWidget::setConnection(const QString &text, bool connected)
+void StatusBarWidget::setConnection(const QString &text, ConnectionState state)
 {
     m_connection->setText(text);
-    m_connection->setStyleSheet(connected ? QStringLiteral("color: #eaffea;")
-                                          : QStringLiteral("color: #ffe9ec;"));
+    const char *value = "off";
+    if (state == ConnectionState::Connected) {
+        value = "connected";
+    } else if (state == ConnectionState::Warn) {
+        value = "warn";
+    }
+    m_connection->setProperty("state", QString::fromLatin1(value));
+    // 动态属性必须在重设后重新 polish，否则 QSS 选择器不生效。
+    m_connection->style()->unpolish(m_connection);
+    m_connection->style()->polish(m_connection);
 }
 
 void StatusBarWidget::setCounters(const QString &rx, const QString &tx, const QString &dropped,

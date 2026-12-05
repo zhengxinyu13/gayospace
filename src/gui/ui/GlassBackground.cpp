@@ -86,9 +86,10 @@ void GlassBackground::refreshCapture()
     QImage image = grabbed.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
     const int smallWidth = qMax(1, image.width() / 12);
     const int smallHeight = qMax(1, image.height() / 12);
-    QImage small = image.scaled(smallWidth, smallHeight, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    QImage blurred = small.scaled(image.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    m_blurred = QPixmap::fromImage(blurred);
+    // 只保留 1/12 的模糊小图，绘制时放大（R-353）：模糊图放大不失真，
+    // 内存从全分辨率 ARGB32（4K/150% 单份 20.7 MB）降到约 1/144。
+    m_blurred = QPixmap::fromImage(
+        image.scaled(smallWidth, smallHeight, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
     update();
 }
 
@@ -108,6 +109,7 @@ void GlassBackground::paintEvent(QPaintEvent *event)
     painter.setClipPath(rounded);
 
     if (!m_blurred.isNull()) {
+        // m_blurred 是 1/12 的模糊图，这里按窗口矩形放大绘制。
         painter.drawPixmap(rect(), m_blurred);
     } else {
         QLinearGradient gradient(bounds.topLeft(), bounds.bottomRight());
@@ -117,9 +119,9 @@ void GlassBackground::paintEvent(QPaintEvent *event)
     }
 
     QColor tint = m_tokens->windowTop;
-    // 系数按"默认 60 ≈ 94% 主题底色 + 6% 桌面模糊"调：
-    // 早期 215 在亮色桌面下会把深色主题稀释成中灰（真机截图），面板跟着发灰、与原型差距很大。
-    tint.setAlpha(qBound(150, 300 - m_strength, 250));
+    // 浓度 60（默认）→ alpha 220；0（最实）→ 250；100（最透）→ 200。
+    // 早期写成 qBound(150, 300 - strength, 250)，150 这个下界在 strength∈[0,100] 下永远命中不到（R-360）。
+    tint.setAlpha(250 - qBound(0, m_strength, 100) / 2);
     painter.fillRect(rect(), tint);
 
     painter.setClipping(false);

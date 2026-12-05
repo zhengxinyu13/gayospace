@@ -3,6 +3,7 @@
 qt_add_library(gayospace_gui_ui STATIC
     ui/ThemeManager.cpp
     ui/AppSettings.cpp
+    ui/LayoutIds.cpp
     ui/Widgets.cpp
     ui/WaveCanvas.cpp
     ui/Views.cpp
@@ -13,6 +14,8 @@ qt_add_library(gayospace_gui_ui STATIC
     resources/gayospace.qrc
 )
 target_include_directories(gayospace_gui_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# 依赖 gayospace_core 是预留（版本号常量等），当前 GUI 尚未接 SerialChannel/Pipeline—
+# 静态库未引用的对象不会进 exe，别据此判断"已接线"（R-360）。
 target_link_libraries(gayospace_gui_ui PUBLIC gayospace_core Qt6::Widgets)
 # UI 合规字符串（AGENTS.md 第三节，tools/ci/check_ui_string.py 会扫源文件）
 
