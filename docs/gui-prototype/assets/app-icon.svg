@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  GayoSpace App Icon · 矢量母版 v1.1（本文件是图标的唯一事实来源，所有位图均由它栅格化）
+  viewBox: 0 0 1024 1024；透明背景；栅格化各尺寸由本文件导出。
+  说明：字母 G 当前以粗体无衬线文本承载；若需跨环境字形完全一致，应在设计工具中将文字转曲为 path。
+  This software was written by Grayson Zheng.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="board" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2E2B43"/>
+      <stop offset="1" stop-color="#18172A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 底板：大圆角方形，圆角半径约边长 22% -->
+  <rect x="112" y="112" width="800" height="800" rx="176" ry="176" fill="url(#board)"/>
+
+  <!-- 装饰弧线（淡色，小尺寸随节点一并省略） -->
+  <g stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="3" fill="none">
+    <path d="M160,380 C300,210 500,150 660,160"/>
+    <path d="M700,880 C820,760 880,640 880,520"/>
+  </g>
+
+  <!-- 字母 G（近白，居中偏左） -->
+  <text x="300" y="668" font-family="Arial, Helvetica, sans-serif" font-weight="800"
+        font-size="430" fill="#F0F1FE" text-anchor="middle">G</text>
+
+  <!-- 四通道波形：自 G 开口向右发散 -->
+  <g fill="none" stroke-width="10" stroke-linecap="round">
+    <path stroke="#4CC2FF" d="M470,455 C560,455 580,400 660,405 S780,470 880,455"/>
+    <path stroke="#5BBC4E" d="M470,495 C560,495 580,450 660,455 S780,520 880,495"/>
+    <path stroke="#FC7D22" d="M470,535 C560,535 580,500 660,505 S780,560 880,535"/>
+    <path stroke="#ED4153" d="M470,575 C560,575 580,540 660,545 S780,600 880,575"/>
+  </g>
+
+  <!-- 节点：青 / 紫交替 -->
+  <g>
+    <circle cx="260" cy="282" r="17" fill="#54EEFC"/>
+    <circle cx="746" cy="284" r="17" fill="#A966FF"/>
+    <circle cx="261" cy="733" r="17" fill="#A966FF"/>
+    <circle cx="758" cy="756" r="17" fill="#54EEFC"/>
+    <!-- 极小点缀 -->
+    <circle cx="310" cy="320" r="5" fill="#FFFFFF" fill-opacity="0.35"/>
+    <circle cx="716" cy="320" r="5" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+</svg>

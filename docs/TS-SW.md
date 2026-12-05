@@ -20,7 +20,7 @@
 | UI 框架 | Qt 6.8 LTS（MSVC 2022 x64 工具链） | Widgets 优先于 QML；6.8 为 LTS；6.12 LTS 为最后一个支持 Win10 的版本（出处：Qt 官方邮件列表 Maurice Kalinowski 2026-09，https://lists.qt-project.org/pipermail/development/2026-September/047480.html ），列入 v2.0 + TODO-007 升级候选，不进 v1.0 基线。**LTS 补丁对商业客户开放**（同出处：LTS 5 年支持 + Extended Security Maintenance 仅商业订阅）——开源分发实际可得的 6.8 补丁范围与升级节奏预案见第 14 节待核 #6 |
 | 构建 | CMake ≥ 3.21 | 前置依赖脚本化；MSVC x64 工具链 |
 | 脚本引擎 | QJSEngine（**属 Qt6::Qml 模块**，打包计入 Qt6Qml.dll 数 MB） | Qt 自带零第三方依赖，仅用于协议解析（PRD F-04 边界） |
-| 波形渲染 | Qwt | 已核对：Qwt License v1.0 = LGPL + 子类化/静态链接例外（出处 https://qwt.sourceforge.io/qwtlicense.html ，核对日 2026-11-16）；动态链接，列入 THIRD-PARTY-NOTICES |
+| 波形渲染 | Qwt | 已核对：Qwt License v1.0 = LGPL + 子类化/静态链接例外（出处 https://qwt.sourceforge.io/qwtlicense.html ，核对日 2026-11-16）；动态链接，列入 THIRD-PARTY-NOTICES。**骨架期未引入**：GUI 当前用 QPainter 正弦占位（标签「F-05 · 自绘」），Qwt 依赖尚未进工程，spike 顺延至接 core 前（见 §5.1、第 14 节 #5） |
 | 单元测试 | Catch2 v3 | BSL-1.0 宽松许可；Qt 信号槽相关测试辅以 Qt Test（DoD 2.1 硬前置，随本 TS 定稿锁定） |
 | 覆盖率 | OpenCppCoverage 0.9.9.0（CLI） | 生成 Cobertura 报告入 CI；上游仓库 2026-09 已归档（只读），CLI 在 VS 2022 构建产物上可正常工作，v1.0 不迁移；v1.1 评估迁移至 Microsoft.CodeCoverage.Console（需确认 CI 的 VS 许可层级），归档风险登记于第 14 节待核。**构建/测试期工具，License 与产品无关、不随产品分发**；THIRD-PARTY-NOTICES 分"运行时依赖"与"构建期工具"两节登记 |
 | CI | GitHub Actions（windows-latest） | 构建 + 单测 + Win32 扫描 + UI 字符串检查 + 覆盖率 |
@@ -226,7 +226,8 @@ function reset() { ... }
 - **玻璃浓度可调**：沿用 git-helper 的"玻璃浓度"参数（模糊半径 + 面板透明度），写入会话配置。
 - **性能模式降级**（PID 调参场景保命开关）：开启后停用实时重抓（用启动时缓存背景或纯色主题），波形页保持全速。开关与会话配置一起记忆。
 - **全特效不达标的降级路径**（评审 D 项）：性能基准以**默认配置（全特效）**为判定基准；若不达标 → 依次执行 ①玻璃浓度默认值下调（模糊半径减半）②背景改为静态壁纸模糊缓存（启动抓一次）③默认开启性能模式——每级降级记录进测试报告，P99 < 50ms 判据本身不动。
-- **Qwt × 透明背景兼容性 spike（编码启动前验证项 #1）**：Qwt canvas 默认不透明，需实测 `setCanvasBackground(Qt::transparent)` + `WA_TranslucentBackground` 在玻璃面板上的效果与性能；不满足则波形页局部降级为不透明底板（视觉让位性能，方向提前定死）。验证结论回填本节。
+- **Qwt × 透明背景兼容性 spike（验证项 #1，已顺延）**：Qwt canvas 默认不透明，需实测 `setCanvasBackground(Qt::transparent)` + `WA_TranslucentBackground` 在玻璃面板上的效果与性能；不满足则波形页局部降级为不透明底板（视觉让位性能，方向提前定死）。验证结论回填本节。
+  **2026-12-05 状态（第 67 轮评审 R-351，方案 b）**：spike 在本轮未执行——GUI 骨架期未引入 Qwt，波形为 `QPainter` 正弦占位，面板标签写「F-05 · 自绘」。**Qwt 依赖与本节 spike 必须在接 core（SessionController 接线）之前完成**；在完成前，波形页不得对外声明已用 Qwt。
 - UI 代码含合规字符串（AGENTS.md 第三节）。
 
 ### 5.2 波形渲染选型对比（结论：Qwt）
@@ -395,7 +396,7 @@ function reset() { ... }
 | 2 | OpenCppCoverage | — | **已关闭**（选项 A）：0.9.9.0 CLI，上游已归档，v1.0 不迁移；v1.1 评估 Microsoft.CodeCoverage.Console（需确认 CI VS 许可层级） |
 | 3 | com0com 签名安装方式 | Win10/11 验证 | **编码阶段 spike**（搭集成测试环境时执行） |
 | 4 | FireWater 协议比对 | 规则已定（见 4.2，不再变更） | **收窄为边界案例 spike**：仅实测确认边界案例 |
-| 5 | Qwt 透明背景 | 见 5.1，结论回填 | **编码阶段 spike #1**（Qwt × Glassmorphism 兼容性实测） |
+| 5 | Qwt 透明背景 | 见 5.1，结论回填 | **已顺延（2026-12-05，R-351 b）**：GUI 骨架期用 QPainter 自绘占位、Qwt 未进工程；spike 顺延至**接 core 前**必须完成（Qwt × Glassmorphism 兼容性实测） |
 | 6 | Qt 6.8 LTS 开源用户可得的补丁范围与升级节奏预案（R-21，2026-11-18 新增） | LTS 补丁面向商业客户（出处见第 1 节）；需核实开源用户能拿到的 6.8.x 补丁窗口，并给出安全补丁到期后的升级路径预案（如届时评估 6.12 LTS 或社区维护分支） | 编码阶段并行核实，结论回填第 1 节 |
 
 ## 15. 决议记录
@@ -405,3 +406,4 @@ function reset() { ... }
 - 2026-11-16：外部评审（DeepSeek）6 阻塞项 + 重要/细节项全部纳入本 v0.2，逐条落点见第 8、10 节及正文标注。
 - 2026-11-16：待核项三项关闭（Grayson 提交结论）——Qt 6.8 LTS 锁定、OpenCppCoverage 选项 A（v1.0 沿用 + v1.1 评估迁移）、FireWater any: 规则核对一致。
 - 2026-11-18：第 1 轮全面评审（Grayson × DeepSeek，本地评审记录，未随仓库发布）R-01/R-04/R-06~R-09/R-13/R-14/R-21/R-22/R-25/R-26/R-27 纳入本版：便携模式方案 A（Grayson 拍板）、波形数据模型四项修订、协议解析规则收窄、CLI 契约落地前提补齐、新增待核 #6（Qt 补丁范围）。
+- 2026-12-05：第 67 轮评审 R-351 按**方案 b** 落定（GUI 骨架期不引入 Qwt）：§1 技术栈表、§5.1、第 14 节 #5 三处回填"骨架期 QPainter 自绘占位、Qwt spike 顺延至接 core 前必须完成"；GUI 波形面板标签写「F-05 · 自绘」，未做的验证不再对外声称已做。

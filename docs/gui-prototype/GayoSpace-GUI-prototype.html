@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GayoSpace GUI 原型 · 三版布局对比</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* ============ 主题变量：Dark Modern（默认） ============ */
+:root[data-theme="dark"]{
+  --bg-0:#1f1f1f; --bg-1:#252526;
+  --stage-grad:
+    radial-gradient(1100px 700px at 12% 8%, rgba(31,138,210,.18), transparent 60%),
+    radial-gradient(900px 600px at 88% 18%, rgba(179,136,255,.14), transparent 60%),
+    radial-gradient(1000px 800px at 50% 100%, rgba(61,220,151,.10), transparent 55%),
+    linear-gradient(160deg,#202020,#141414 70%);
+  --bar-bg:rgba(37,37,38,.72);
+  --window-bg:rgba(31,31,31,.62);
+  --panel:rgba(43,43,45,.58);
+  --panel-2:rgba(255,255,255,.06);
+  --inset:rgba(0,0,0,.25);
+  --line:rgba(255,255,255,.10);
+  --line-strong:rgba(255,255,255,.18);
+  --txt:#cccccc; --txt-2:#9d9d9d; --txt-3:#7a7a7a;
+  --accent:#1f8ad2; --accent-soft:rgba(31,138,210,.18); --accent-line:rgba(31,138,210,.45);
+  --ok:#3ddc97; --warn:#ffb84c; --err:#ff6b81;
+  --ok-soft:rgba(61,220,151,.16); --ok-line:rgba(61,220,151,.4);
+  --err-soft:rgba(255,107,129,.16); --err-line:rgba(255,107,129,.4);
+  --warn-soft:rgba(255,184,76,.12); --warn-line:rgba(255,184,76,.32);
+  --violet:#b388ff; --teal:#5be0d6; --yellow:#f5d76e; --slate:#8fa3bf;
+  --switch-track:rgba(255,255,255,.14); --switch-knob:#cfd8e6;
+  --grid:rgba(255,255,255,.07);
+  --shadow:0 30px 80px rgba(0,0,0,.55);
+  --statusbar-bg:#007acc; --statusbar-txt:#ffffff;
+  --radius:14px; --radius-s:10px;
+  --ch0:#4cc2ff; --ch1:#3ddc97; --ch2:#ffb84c; --ch3:#ff6b81;
+  --ch4:#b388ff; --ch5:#5be0d6; --ch6:#f5d76e; --ch7:#8fa3bf;
+}
+/* ============ 主题变量：Light Modern ============ */
+:root[data-theme="light"]{
+  --bg-0:#f3f3f3; --bg-1:#ffffff;
+  --stage-grad:
+    radial-gradient(1100px 700px at 12% 8%, rgba(0,122,204,.10), transparent 60%),
+    radial-gradient(900px 600px at 88% 18%, rgba(179,136,255,.10), transparent 60%),
+    radial-gradient(1000px 800px at 50% 100%, rgba(26,158,111,.08), transparent 55%),
+    linear-gradient(160deg,#ececec,#f7f7f7 70%);
+  --bar-bg:rgba(255,255,255,.74);
+  --window-bg:rgba(255,255,255,.66);
+  --panel:rgba(255,255,255,.72);
+  --panel-2:rgba(0,0,0,.04);
+  --inset:rgba(0,0,0,.05);
+  --line:rgba(0,0,0,.12);
+  --line-strong:rgba(0,0,0,.20);
+  --txt:#333333; --txt-2:#616161; --txt-3:#8c8c8c;
+  --accent:#007acc; --accent-soft:rgba(0,122,204,.12); --accent-line:rgba(0,122,204,.4);
+  --ok:#1a9e6f; --warn:#c87f0a; --err:#d23f57;
+  --ok-soft:rgba(26,158,111,.12); --ok-line:rgba(26,158,111,.35);
+  --err-soft:rgba(210,63,87,.10); --err-line:rgba(210,63,87,.35);
+  --warn-soft:rgba(200,127,10,.12); --warn-line:rgba(200,127,10,.3);
+  --violet:#7c5cd6; --teal:#1fa79a; --yellow:#b8860b; --slate:#5f7186;
+  --switch-track:rgba(0,0,0,.15); --switch-knob:#ffffff;
+  --grid:rgba(0,0,0,.08);
+  --shadow:0 24px 60px rgba(0,0,0,.18);
+  --statusbar-bg:#007acc; --statusbar-txt:#ffffff;
+  --radius:14px; --radius-s:10px;
+  --ch0:#1f7fd6; --ch1:#1a9e6f; --ch2:#d98a00; --ch3:#d23f57;
+  --ch4:#7c5cd6; --ch5:#1fa79a; --ch6:#b8860b; --ch7:#5f7186;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:"Noto Sans SC",-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  color:var(--txt); background:var(--bg-0);
+  -webkit-font-smoothing:antialiased;
+}
+.mono{font-family:"JetBrains Mono",Consolas,monospace}
+
+/* ============ 桌面衬底（模拟壁纸，供玻璃模糊叠底） ============ */
+.stage{min-height:100vh;padding:24px;background:var(--stage-grad)}
+
+/* ============ 方案切换条 ============ */
+.scheme-bar{
+  position:sticky; top:0; z-index:30;
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding:14px 18px; margin-bottom:22px;
+  background:var(--bar-bg); backdrop-filter:blur(18px);
+  border:1px solid var(--line); border-radius:16px;
+}
+.scheme-bar h1{font-size:16px;font-weight:700;letter-spacing:.5px}
+.scheme-bar .sub{font-size:12px;color:var(--txt-2)}
+.actions{margin-left:auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.tabs{display:flex;gap:8px}
+.tab{
+  cursor:pointer; padding:8px 16px; border-radius:10px; font-size:13px;
+  border:1px solid var(--line); background:var(--panel-2); color:var(--txt-2);
+  transition:.15s; user-select:none;
+}
+.tab.active{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+.scheme-note{width:100%;font-size:12px;color:var(--txt-2);line-height:1.7}
+
+/* ============ 窗口 ============ */
+.window-wrap{display:flex;justify-content:center}
+.window{
+  position:relative;
+  width:1280px; height:800px; display:flex; flex-direction:column;
+  background:var(--window-bg); backdrop-filter:blur(30px) saturate(140%);
+  border:1px solid var(--line-strong); border-radius:18px; overflow:hidden;
+  box-shadow:var(--shadow);
+}
+
+/* ---- 自绘标题栏 ---- */
+.titlebar{
+  height:42px; flex:0 0 42px; display:flex; align-items:center; gap:10px;
+  padding:0 14px; border-bottom:1px solid var(--line);
+  background:var(--panel-2);
+}
+.titlebar .logo{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--violet));display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff}
+.titlebar .app{font-size:13px;font-weight:600}
+.titlebar .ver{font-size:11px;color:var(--txt-3)}
+.titlebar .title-drag{flex:1;height:100%;display:flex;align-items:center}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--err);margin-left:8px;animation:breathe 1.2s infinite}
+@keyframes breathe{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+.title-actions{display:flex;gap:6px;align-items:center}
+.icon-btn{
+  width:30px;height:26px;display:grid;place-items:center;border-radius:7px;
+  font-size:13px;color:var(--txt-2);background:transparent;border:none;cursor:pointer;
+}
+.icon-btn:hover{background:var(--panel-2);color:var(--txt)}
+.win-btns{display:flex;gap:6px}
+.win-btns span{width:30px;height:26px;display:grid;place-items:center;border-radius:7px;font-size:13px;color:var(--txt-2)}
+.win-btns span:hover{background:var(--panel-2)}
+.win-btns .close:hover{background:var(--err-soft)}
+
+/* ---- 设置弹层（三版共用入口） ---- */
+.settings-mask{
+  position:absolute; inset:0; z-index:40; display:grid; place-items:center;
+  background:rgba(0,0,0,.35); backdrop-filter:blur(4px);
+}
+.settings-panel{
+  width:440px; max-height:70%; display:flex; flex-direction:column;
+  background:var(--panel); backdrop-filter:blur(24px) saturate(140%);
+  border:1px solid var(--line-strong); border-radius:16px; overflow:hidden;
+  box-shadow:var(--shadow);
+}
+.settings-group{padding:12px 14px;border-bottom:1px solid var(--line)}
+.settings-group:last-child{border-bottom:none}
+.settings-group .g-title{font-size:11px;color:var(--txt-3);margin-bottom:10px;letter-spacing:.5px}
+.settings-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.settings-row:last-child{margin-bottom:0}
+.settings-row .label{font-size:12.5px;flex:1}
+.settings-row input[type=range]{flex:1;accent-color:var(--accent)}
+.theme-seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.theme-seg button{height:30px;padding:0 14px;font-size:12px;background:transparent;color:var(--txt-2);border:none;cursor:pointer}
+.theme-seg button.on{background:var(--accent-soft);color:var(--accent)}
+
+/* ---- 布局切换：标题栏下拉菜单 ---- */
+.layout-wrap{position:relative}
+.layout-menu{
+  position:absolute; right:0; top:34px; z-index:35; min-width:188px;
+  background:var(--panel); backdrop-filter:blur(20px) saturate(140%);
+  border:1px solid var(--line-strong); border-radius:12px; padding:6px; box-shadow:var(--shadow);
+}
+.layout-menu .mi{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;font-size:12.5px;cursor:pointer;color:var(--txt-2)}
+.layout-menu .mi:hover{background:var(--panel-2);color:var(--txt)}
+.layout-menu .mi.on{color:var(--accent);background:var(--accent-soft)}
+.layout-menu .mi .check{margin-left:auto;width:14px;text-align:center;font-size:11px}
+.layout-menu .mi .desc{font-size:10.5px;color:var(--txt-3);margin-left:auto}
+
+/* ---- 通用面板 ---- */
+.body{flex:1;display:flex;min-height:0;padding:12px;gap:12px}
+.panel{
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  display:flex; flex-direction:column; min-height:0; min-width:0;
+}
+.panel-h{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:12.5px;font-weight:600}
+.panel-h .tag{margin-left:auto;font-size:10.5px;color:var(--txt-3);font-weight:400}
+.panel-b{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px;gap:10px;overflow:auto}
+
+/* ---- 表单控件 ---- */
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:11px;color:var(--txt-2)}
+.ctl .p-label{font-size:11.5px;color:var(--txt-2)}
+.ctl .p-sep{width:1px;height:14px;background:var(--line-strong);margin:0 3px}
+.ctl{
+  height:32px; padding:0 10px; border-radius:9px; font-size:12.5px; color:var(--txt);
+  background:var(--panel-2); border:1px solid var(--line); display:flex;align-items:center;gap:6px;
+}
+.ctl .v{flex:1}
+.ctl .caret{color:var(--txt-3);font-size:10px}
+.row{display:flex;gap:10px}
+.row .field{flex:1}
+.btn{
+  height:32px; padding:0 14px; border-radius:9px; font-size:12.5px; cursor:pointer;
+  border:1px solid var(--line); background:var(--panel-2); color:var(--txt); display:inline-flex;align-items:center;gap:6px;
+}
+.btn.primary{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent);font-weight:600}
+.btn.ok{background:var(--ok-soft);border-color:var(--ok-line);color:var(--ok)}
+.btn.danger{background:var(--err-soft);border-color:var(--err-line);color:var(--err)}
+.btn.sm{height:27px;padding:0 10px;font-size:11.5px;border-radius:8px}
+.switch{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--txt-2);cursor:pointer}
+.switch .track{width:34px;height:19px;border-radius:10px;background:var(--switch-track);position:relative}
+.switch .track::after{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:var(--switch-knob);top:2px;left:2px;transition:left .15s}
+.switch.on .track{background:var(--ok-line)}
+.switch.on .track::after{left:17px;background:var(--ok)}
+
+/* ---- 接收日志 ---- */
+.log{flex:1;overflow:auto;background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;line-height:1.8}
+.log .t{color:var(--txt-3)}
+.log .k{color:var(--accent)}
+.log .val{color:var(--ok)}
+.log .warn{color:var(--warn)}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{height:28px;padding:0 12px;font-size:12px;background:transparent;color:var(--txt-2);border:none;cursor:pointer}
+.seg button.on{background:var(--accent-soft);color:var(--accent)}
+
+/* ---- 发送区 ---- */
+.send-input{
+  min-height:56px; flex:1; padding:10px 12px; border-radius:10px; font-size:13px;
+  background:var(--inset); border:1px solid var(--line); color:var(--txt);
+}
+.send-input .bad{color:var(--err);text-decoration:underline wavy var(--err)}
+.quick{display:flex;gap:6px;flex-wrap:wrap}
+.quick .q{height:26px;padding:0 10px;border-radius:8px;font-size:11px;background:var(--panel-2);border:1px solid var(--line);color:var(--txt-2)}
+.confirm-bar{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:9px;padding:7px 10px}
+
+/* ---- 波形 ---- */
+.wave-wrap{flex:1;position:relative;min-height:0;background:var(--inset);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.wave-wrap canvas{width:100%;height:100%;display:block}
+.ch-list{display:flex;flex-direction:column;gap:7px}
+.ch-item{display:flex;align-items:center;gap:9px;font-size:12px}
+.ch-item .dot{width:10px;height:10px;border-radius:3px}
+.ch-item .name{width:44px;color:var(--txt-2)}
+.ch-item .num{margin-left:auto;font-family:"JetBrains Mono",monospace;font-size:11.5px}
+.ch-item .eye{cursor:pointer;color:var(--txt-3);font-size:12px}
+.ch-item.off{opacity:.4}
+
+/* ---- 状态栏（VS Code 蓝底白字） ---- */
+.statusbar{
+  flex:0 0 34px; display:flex; align-items:center; gap:16px; padding:0 14px;
+  border-top:1px solid var(--line); background:var(--statusbar-bg); font-size:11.5px; color:var(--statusbar-txt);
+}
+.statusbar .st{display:flex;align-items:center;gap:6px}
+.statusbar .dot{width:8px;height:8px;border-radius:50%}
+.dot.ok{background:var(--ok)} .dot.err{background:var(--err)} .dot.warn{background:var(--warn)}
+.statusbar .sep{width:1px;height:14px;background:rgba(255,255,255,.25)}
+.statusbar .right{margin-left:auto;display:flex;align-items:center;gap:14px}
+.statusbar input[type=range]{width:90px;accent-color:#fff}
+.statusbar .switch{color:var(--statusbar-txt)}
+.statusbar .switch .track{background:rgba(255,255,255,.25)}
+.statusbar .switch .track::after{background:#fff}
+
+/* ============ 视图 A：经典三栏 ============ */
+#view-a{flex:1;display:grid;grid-template-columns:262px 1fr 296px;gap:12px;min-height:0}
+#view-a .col{display:flex;flex-direction:column;gap:12px;min-height:0}
+#view-a .center{display:flex;flex-direction:column;gap:12px;min-height:0}
+#view-a .recv{flex:1.25}
+#view-a .send{flex:.85}
+#view-a .col .panel-b{gap:8px}
+#view-a .col .ctl{height:30px}
+
+/* ============ 视图 B：左右工作台（日志 35% / 波形 65%） ============ */
+#view-b{flex:1;display:flex;flex-direction:column;gap:12px;min-height:0}
+#view-b .topbar{flex:0 0 auto;display:flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px}
+#view-b .mid{flex:1;display:grid;grid-template-columns:35% 65%;gap:12px;min-height:0}
+#view-b .bottom{flex:0 0 auto}
+
+/* ============ 视图 C：波形优先 ============ */
+#view-c{flex:1;display:grid;grid-template-columns:64px 1fr;gap:12px;min-height:0}
+#view-c .nav{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0}
+#view-c .nav .n{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:18px;color:var(--txt-2);cursor:pointer;border:1px solid transparent}
+#view-c .nav .n.active{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+#view-c .main{display:flex;flex-direction:column;gap:12px;min-height:0}
+#view-c .c-top{flex:0 0 auto;display:flex;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px}
+#view-c .c-wave{flex:1;position:relative;min-height:0}
+#view-c .c-channels{position:absolute;right:12px;top:12px;width:180px;background:var(--panel);backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:12px;padding:10px;z-index:5}
+#view-c .c-drawer{flex:0 0 170px}
+#view-a:not(.active),#view-b:not(.active),#view-c:not(.active){display:none}
+.view.active{display:flex}
+
+/* 脚本编辑器占位 */
+.editor{flex:1;background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:"JetBrains Mono",monospace;font-size:12px;line-height:1.8;overflow:auto}
+.editor .ln{color:var(--txt-3);display:inline-block;width:26px}
+.editor .cm{color:var(--txt-3)} .editor .fn{color:var(--accent)} .editor .st{color:var(--ok)}
+
+.footnote{margin-top:18px;font-size:11.5px;color:var(--txt-3);line-height:1.8;text-align:center}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- 方案切换 -->
+  <div class="scheme-bar">
+    <h1>GayoSpace GUI 原型</h1>
+    <span class="sub">v1.0 · Qt6 Widgets · Glassmorphism · 高保真布局稿（非最终代码）</span>
+    <div class="actions">
+      <div class="seg theme-switch" role="tablist">
+        <button class="on" data-theme="dark">🌙 Dark Modern</button>
+        <button data-theme="light">☀️ Light Modern</button>
+      </div>
+      <div class="tabs">
+        <div class="tab active" data-v="a">A · 经典三栏</div>
+        <div class="tab" data-v="b">B · 左右工作台</div>
+        <div class="tab" data-v="c">C · 波形优先</div>
+      </div>
+    </div>
+    <div class="scheme-note" id="note"></div>
+  </div>
+
+  <div class="window-wrap">
+    <div class="window" id="win">
+
+      <!-- 标题栏（三版共用结构） -->
+      <div class="titlebar">
+        <div class="logo">G</div>
+        <span class="app">GayoSpace</span>
+        <span class="ver mono">v1.0.0</span>
+        <span class="live-dot" title="定时发送运行中"></span>
+        <div class="title-drag"></div>
+        <div class="title-actions">
+          <div class="layout-wrap">
+            <button class="icon-btn" id="layoutBtn" title="切换界面布局">📐</button>
+            <div class="layout-menu hidden" id="layoutMenu">
+              <div class="mi" data-v="a"><span>经典三栏</span><span class="desc">收发为主</span><span class="check"></span></div>
+              <div class="mi" data-v="b"><span>左右工作台</span><span class="desc">日志+波形</span><span class="check"></span></div>
+              <div class="mi" data-v="c"><span>波形优先</span><span class="desc">PID 调参</span><span class="check"></span></div>
+            </div>
+          </div>
+          <button class="icon-btn" id="themeBtn" title="切换深色 / 浅色主题">☀️</button>
+          <button class="icon-btn" id="settingsBtn" title="设置">⚙️</button>
+        </div>
+        <div class="win-btns">
+          <span>—</span><span>□</span><span class="close">✕</span>
+        </div>
+      </div>
+
+      <!-- ================= 视图 A ================= -->
+      <div class="body view active" id="view-a">
+        <!-- 左栏：配置 -->
+        <div class="col">
+          <div class="panel" style="flex:0 0 auto">
+            <div class="panel-h">串口连接<span class="tag">F-01</span></div>
+            <div class="panel-b">
+              <div class="field">
+                <label>端口</label>
+                <div class="ctl"><span class="v mono">COM3 · USB-SERIAL CH340</span><span class="caret">▾</span></div>
+              </div>
+              <div class="row">
+                <div class="field"><label>波特率</label><div class="ctl"><span class="v mono">115200</span><span class="caret">▾</span></div></div>
+                <div class="field"><label>数据位</label><div class="ctl"><span class="v">8</span><span class="caret">▾</span></div></div>
+              </div>
+              <div class="row">
+                <div class="field"><label>停止位</label><div class="ctl"><span class="v">1</span><span class="caret">▾</span></div></div>
+                <div class="field"><label>校验</label><div class="ctl"><span class="v">None</span><span class="caret">▾</span></div></div>
+              </div>
+              <div class="field"><label>流控</label><div class="ctl"><span class="v">None</span><span class="caret">▾</span></div></div>
+              <div class="switch on"><div class="track"></div>自动重连（指数退避 ×10）</div>
+              <button class="btn ok primary" style="justify-content:center">● 已连接 · COM3</button>
+            </div>
+          </div>
+
+          <div class="panel" style="flex:0 0 auto">
+            <div class="panel-h">数据协议<span class="tag">F-03 / F-04</span></div>
+            <div class="panel-b">
+              <div class="field"><label>解析协议</label><div class="ctl"><span class="v">JustFloat</span><span class="caret">▾</span></div></div>
+              <div class="row">
+                <div class="field"><label>通道数 N</label><div class="ctl"><span class="v mono">8</span></div></div>
+                <div class="field"><label>采样率 fs</label><div class="ctl"><span class="v mono">1000 Hz</span></div></div>
+              </div>
+              <div class="field"><label>脚本（Script 协议时）</label><div class="ctl"><span class="v mono">custom_parser.js</span><span class="caret">▾</span></div></div>
+              <button class="btn sm">编辑脚本</button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- 中栏：接收 + 发送 -->
+        <div class="center">
+          <div class="panel recv">
+            <div class="panel-h">接收区
+              <div class="toolbar" style="margin-left:auto">
+                <div class="seg"><button class="on">Text</button><button>Hex</button></div>
+                <div class="switch on"><div class="track"></div>时间戳</div>
+                <button class="btn sm">暂停</button>
+                <button class="btn sm">清空</button>
+                <button class="btn sm">保存日志</button>
+                <div class="switch on"><div class="track"></div>冻结滚动</div>
+              </div>
+            </div>
+            <div class="panel-b">
+              <div class="log mono">
+                <div><span class="t">[12:00:01.204]</span> <span class="k">ch0</span>=<span class="val">1.023</span>  <span class="k">ch1</span>=<span class="val">2.110</span>  <span class="k">ch2</span>=<span class="val">0.987</span>  <span class="k">ch3</span>=<span class="val">1.442</span></div>
+                <div><span class="t">[12:00:01.205]</span> <span class="k">ch0</span>=<span class="val">1.051</span>  <span class="k">ch1</span>=<span class="val">2.098</span>  <span class="k">ch2</span>=<span class="val">1.022</span>  <span class="k">ch3</span>=<span class="val">1.438</span></div>
+                <div><span class="t">[12:00:01.206]</span> <span class="k">ch0</span>=<span class="val">1.077</span>  <span class="k">ch1</span>=<span class="val">2.074</span>  <span class="k">ch2</span>=<span class="val">1.051</span>  <span class="k">ch3</span>=<span class="val">1.430</span></div>
+                <div><span class="t">[12:00:01.207]</span> <span class="k">ch0</span>=<span class="val">1.098</span>  <span class="k">ch1</span>=<span class="val">2.051</span>  <span class="k">ch2</span>=<span class="val">1.088</span>  <span class="k">ch3</span>=<span class="val">1.419</span></div>
+                <div><span class="t">[12:00:01.208]</span> <span class="warn">⚠ 通道数与数据不匹配，请检查通道数设置</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel send">
+            <div class="panel-h">发送区<span class="tag">F-01 / §8.1</span></div>
+            <div class="panel-b">
+              <div class="toolbar">
+                <div class="seg"><button>UTF-8</button><button>GBK</button></div>
+                <div class="seg"><button class="on">Text</button><button>Hex</button></div>
+                <div class="ctl" style="height:28px;flex:0 0 auto"><span class="p-label">定时周期</span><span class="p-sep"></span><span class="v mono">1000</span><span class="p-label">ms</span></div>
+                <button class="btn danger sm">■ 停止定时</button>
+                <button class="btn primary" style="margin-left:auto">发送</button>
+              </div>
+              <div class="send-input mono">01 02 <span class="bad">Z</span> 03 AA</div>
+              <div class="confirm-bar">⚠ 即将向 COM3 发送：<span class="mono">01 02 03 AA</span>（共 4 字节），启动定时前请确认内容</div>
+              <div class="quick">
+                <button class="q">读取温度</button><button class="q">启动 PID</button><button class="q">停止电机</button><button class="q">置零</button>
+                <button class="q">+ 固定到快捷按钮</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右栏：波形 -->
+        <div class="col">
+          <div class="panel" style="flex:1">
+            <div class="panel-h">实时波形<span class="tag">F-05 · Qwt</span></div>
+            <div class="panel-b" style="gap:10px">
+              <div class="toolbar">
+                <button class="btn sm">暂停</button>
+                <button class="btn sm">自适应</button>
+                <span style="font-size:11px;color:var(--txt-3)">滚轮缩放 · 拖拽平移 · 双击回跟随</span>
+              </div>
+              <div class="wave-wrap"><canvas id="wave-a"></canvas></div>
+              <div class="ch-list">
+                <div class="ch-item"><span class="dot" style="background:var(--ch0)"></span><span class="name">CH0</span><span class="eye">👁</span><span class="num">1.077</span></div>
+                <div class="ch-item"><span class="dot" style="background:var(--ch1)"></span><span class="name">CH1</span><span class="eye">👁</span><span class="num">2.074</span></div>
+                <div class="ch-item"><span class="dot" style="background:var(--ch2)"></span><span class="name">CH2</span><span class="eye">👁</span><span class="num">1.051</span></div>
+                <div class="ch-item"><span class="dot" style="background:var(--ch3)"></span><span class="name">CH3</span><span class="eye">👁</span><span class="num">1.430</span></div>
+                <div class="ch-item off"><span class="dot" style="background:var(--ch4)"></span><span class="name">CH4</span><span class="eye">🚫</span><span class="num">—</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 视图 B ================= -->
+      <div class="body view" id="view-b">
+        <div class="panel topbar">
+          <div class="field"><label>端口</label><div class="ctl"><span class="v mono">COM3 · CH340</span><span class="caret">▾</span></div></div>
+          <div class="field"><label>波特率</label><div class="ctl"><span class="v mono">115200</span><span class="caret">▾</span></div></div>
+          <div class="field"><label>数据/停止/校验</label><div class="ctl"><span class="v mono">8 · 1 · None</span><span class="caret">▾</span></div></div>
+          <div class="field"><label>协议</label><div class="ctl"><span class="v">JustFloat</span><span class="caret">▾</span></div></div>
+          <div class="field"><label>通道 / fs</label><div class="ctl"><span class="v mono">8ch · 1000Hz</span></div></div>
+          <div class="switch on" style="margin-top:14px"><div class="track"></div>自动重连</div>
+          <button class="btn ok primary" style="margin-left:auto;margin-top:14px">● 已连接</button>
+        </div>
+
+        <div class="mid">
+          <div class="panel">
+            <div class="panel-h">接收日志
+              <div class="toolbar" style="margin-left:auto">
+                <div class="seg"><button class="on">Text</button><button>Hex</button></div>
+                <div class="switch on"><div class="track"></div>时间戳</div>
+                <button class="btn sm">暂停</button><button class="btn sm">清空</button><button class="btn sm">保存</button>
+              </div>
+            </div>
+            <div class="panel-b">
+              <div class="log mono">
+                <div><span class="t">[12:00:01.204]</span> <span class="k">ch0</span>=<span class="val">1.023</span>  <span class="k">ch1</span>=<span class="val">2.110</span>  <span class="k">ch2</span>=<span class="val">0.987</span></div>
+                <div><span class="t">[12:00:01.205]</span> <span class="k">ch0</span>=<span class="val">1.051</span>  <span class="k">ch1</span>=<span class="val">2.098</span>  <span class="k">ch2</span>=<span class="val">1.022</span></div>
+                <div><span class="t">[12:00:01.206]</span> <span class="k">ch0</span>=<span class="val">1.077</span>  <span class="k">ch1</span>=<span class="val">2.074</span>  <span class="k">ch2</span>=<span class="val">1.051</span></div>
+                <div><span class="t">[12:00:01.207]</span> <span class="k">ch0</span>=<span class="val">1.098</span>  <span class="k">ch1</span>=<span class="val">2.051</span>  <span class="k">ch2</span>=<span class="val">1.088</span></div>
+                <div><span class="t">[12:00:01.208]</span> <span class="k">ch0</span>=<span class="val">1.120</span>  <span class="k">ch1</span>=<span class="val">2.033</span>  <span class="k">ch2</span>=<span class="val">1.114</span></div>
+                <div><span class="t">[12:00:01.209]</span> <span class="k">ch0</span>=<span class="val">1.136</span>  <span class="k">ch1</span>=<span class="val">2.019</span>  <span class="k">ch2</span>=<span class="val">1.137</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-h">实时波形
+              <div class="toolbar" style="margin-left:auto">
+                <button class="btn sm">暂停</button><button class="btn sm">自适应</button>
+              </div>
+            </div>
+            <div class="panel-b">
+              <div class="wave-wrap"><canvas id="wave-b"></canvas></div>
+              <div class="ch-list">
+                <div class="ch-item"><span class="dot" style="background:var(--ch0)"></span><span class="name">CH0</span><span class="eye">👁</span><span class="num">1.136</span></div>
+                <div class="ch-item"><span class="dot" style="background:var(--ch1)"></span><span class="name">CH1</span><span class="eye">👁</span><span class="num">2.019</span></div>
+                <div class="ch-item"><span class="dot" style="background:var(--ch2)"></span><span class="name">CH2</span><span class="eye">👁</span><span class="num">1.137</span></div>
+                <div class="ch-item"><span class="dot" style="background:var(--ch3)"></span><span class="name">CH3</span><span class="eye">👁</span><span class="num">1.412</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel bottom">
+          <div class="panel-b" style="flex-direction:row;align-items:center;gap:10px">
+            <div class="seg"><button>UTF-8</button><button>GBK</button></div>
+            <div class="seg"><button class="on">Text</button><button>Hex</button></div>
+            <div class="send-input mono" style="min-height:38px;flex:1">AT+READ_TEMP</div>
+            <div class="ctl" style="height:28px;flex:0 0 auto"><span class="p-label">周期</span><span class="p-sep"></span><span class="v mono">1000</span><span class="p-label">ms</span></div>
+            <button class="btn danger sm">■ 停止</button>
+            <button class="btn primary">发送</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= 视图 C ================= -->
+      <div class="body view" id="view-c">
+        <div class="nav">
+          <div class="n active" title="波形">📈</div>
+          <div class="n" title="收发监视器">📟</div>
+          <div class="n" title="脚本协议">📜</div>
+          <div class="n" id="cNavSettings" title="设置">⚙️</div>
+        </div>
+        <div class="main">
+          <div class="panel c-top">
+            <div class="ctl" style="height:30px"><span class="v mono">COM3 · 115200</span><span class="caret">▾</span></div>
+            <div class="ctl" style="height:30px"><span class="v">JustFloat · 8ch · 1000Hz</span><span class="caret">▾</span></div>
+            <div class="switch on"><div class="track"></div>自动重连</div>
+            <button class="btn ok primary sm" style="margin-left:auto">● 已连接</button>
+          </div>
+
+          <div class="panel c-wave">
+            <div class="wave-wrap" style="border:none;border-radius:0">
+              <canvas id="wave-c"></canvas>
+              <div class="c-channels">
+                <div class="ch-item"><span class="dot" style="background:var(--ch0)"></span><span class="name">CH0</span><span class="num">1.12</span></div>
+                <div class="ch-item"><span class="dot" style="background:var(--ch1)"></span><span class="name">CH1</span><span class="num">2.03</span></div>
+                <div class="ch-item"><span class="dot" style="background:var(--ch2)"></span><span class="name">CH2</span><span class="num">1.11</span></div>
+                <div class="ch-item"><span class="dot" style="background:var(--ch3)"></span><span class="name">CH3</span><span class="num">1.42</span></div>
+                <div class="ch-item off"><span class="dot" style="background:var(--ch4)"></span><span class="name">CH4</span><span class="num">—</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel c-drawer">
+            <div class="panel-h">接收日志
+              <div class="toolbar" style="margin-left:auto">
+                <div class="seg"><button class="on">Text</button><button>Hex</button></div>
+                <div class="switch on"><div class="track"></div>时间戳</div>
+                <button class="btn sm">暂停</button><button class="btn sm">清空</button>
+              </div>
+            </div>
+            <div class="panel-b" style="padding-top:8px">
+              <div class="log mono" style="flex:1">
+                <div><span class="t">[12:00:01.204]</span> <span class="k">ch0</span>=<span class="val">1.023</span>  <span class="k">ch1</span>=<span class="val">2.110</span>  <span class="k">ch2</span>=<span class="val">0.987</span>  <span class="k">ch3</span>=<span class="val">1.442</span></div>
+                <div><span class="t">[12:00:01.205]</span> <span class="k">ch0</span>=<span class="val">1.051</span>  <span class="k">ch1</span>=<span class="val">2.098</span>  <span class="k">ch2</span>=<span class="val">1.022</span>  <span class="k">ch3</span>=<span class="val">1.438</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 状态栏（三版共用） -->
+      <div class="statusbar">
+        <span class="st"><span class="dot ok"></span>已连接</span>
+        <span class="sep"></span>
+        <span>RX <span class="mono">36.0 kB</span></span>
+        <span>TX <span class="mono">1.2 kB</span></span>
+        <span class="sep"></span>
+        <span>丢弃 dropped <span class="mono">0</span> · rx_dropped <span class="mono">0</span></span>
+        <span>解析 bad <span class="mono">0</span> · err <span class="mono">0</span></span>
+        <div class="right">
+          <span class="mono">8ch @ 1000Hz</span>
+          <span>便携模式</span>
+          <span class="switch on"><div class="track"></div>性能</span>
+          <span>玻璃 <input type="range" min="0" max="100" value="60"></span>
+        </div>
+      </div>
+
+      <!-- 设置弹层（三版共用；标题栏齿轮 / C 版设置导航均打开此面板） -->
+      <div class="settings-mask hidden" id="settingsMask">
+        <div class="settings-panel" role="dialog" aria-label="设置">
+          <div class="panel-h">设置<span class="tag">F-06 会话配置</span>
+            <button class="icon-btn" id="settingsClose" style="margin-left:auto" title="关闭">✕</button>
+          </div>
+          <div class="panel-b" style="overflow:auto">
+            <div class="settings-group">
+              <div class="g-title">外观</div>
+              <div class="settings-row">
+                <span class="label">主题</span>
+                <div class="seg theme-switch">
+                  <button data-theme="dark">Dark Modern</button>
+                  <button data-theme="light">Light Modern</button>
+                  <button data-theme="auto">跟随系统</button>
+                </div>
+              </div>
+              <div class="settings-row">
+                <span class="label">界面布局</span>
+                <div class="seg layout-switch">
+                  <button data-v="a">经典三栏</button>
+                  <button data-v="b">左右工作台</button>
+                  <button data-v="c">波形优先</button>
+                </div>
+              </div>
+              <div class="settings-row">
+                <span class="label">玻璃浓度</span>
+                <input type="range" min="0" max="100" value="60">
+              </div>
+              <div class="settings-row">
+                <span class="label">性能模式（停用实时重抓背景）</span>
+                <div class="switch on"><div class="track"></div></div>
+              </div>
+            </div>
+            <div class="settings-group">
+              <div class="g-title">波形</div>
+              <div class="settings-row"><span class="label">通道颜色与显隐</span><button class="btn sm">管理通道</button></div>
+            </div>
+            <div class="settings-group">
+              <div class="g-title">会话</div>
+              <div class="settings-row"><span class="label">发送历史（上限 20 条）</span><button class="btn sm">清空</button></div>
+              <div class="settings-row"><span class="label">恢复默认窗口布局</span><button class="btn sm">重置</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="footnote">
+    原型仅作布局与信息架构对比，控件口径以 docs/PRD.md、docs/TS-SW.md 为准；落地为 Qt6 Widgets。<br>
+    This software was written by Grayson Zheng.
+  </div>
+</div>
+
+<script>
+/* ===== 方案说明 ===== */
+const NOTES = {
+  a: "方案 A · 经典三栏：左侧串口/协议配置，中部上下分接收区与发送区，右侧波形与通道读数。功能密度最高，贴近 LLCOM / xTools 传统串口助手范式；适合收发为主、波形为辅的日常调试。",
+  b: "方案 B · 左右工作台：顶部通栏放连接与协议，主体日志 35% / 波形 65%，底部通栏发送。侧重波形对照，边看日志边盯曲线；配置项收敛到顶部，面板更克制。",
+  c: "方案 C · 波形优先：左侧图标导航切换 监视器 / 波形 / 脚本 / 设置，主区给波形最大画布，日志收进底部抽屉。对准 PRD 第一场景——PID 调参多通道实时曲线；发送与连接控件压缩到顶部条。"
+};
+const tabs = document.querySelectorAll(".tab");
+const views = document.querySelectorAll(".view");
+const note = document.getElementById("note");
+const menuItems = document.querySelectorAll("#layoutMenu .mi");
+const layoutSegs = document.querySelectorAll(".layout-switch button");
+let current = "a";
+
+function activate(v){
+  current = v;
+  tabs.forEach(t=>t.classList.toggle("active", t.dataset.v===v));
+  views.forEach(x=>x.classList.toggle("active", x.id==="view-"+v));
+  menuItems.forEach(m=>{
+    m.classList.toggle("on", m.dataset.v===v);
+    m.querySelector(".check").textContent = m.dataset.v===v ? "✓" : "";
+  });
+  layoutSegs.forEach(b=>b.classList.toggle("on", b.dataset.v===v));
+  note.textContent = NOTES[v];
+  drawWave("wave-"+v);
+  try{ localStorage.setItem("gayospace-layout", v); }catch(e){}
+}
+tabs.forEach(t=>t.addEventListener("click", ()=>activate(t.dataset.v)));
+note.textContent = NOTES.a;
+
+/* 布局下拉菜单：标题栏 📐 开合；选项目后关闭 */
+const layoutBtn = document.getElementById("layoutBtn");
+const layoutMenu = document.getElementById("layoutMenu");
+layoutBtn.addEventListener("click", e=>{ e.stopPropagation(); layoutMenu.classList.toggle("hidden"); });
+menuItems.forEach(m=>m.addEventListener("click", ()=>{ activate(m.dataset.v); layoutMenu.classList.add("hidden"); }));
+layoutSegs.forEach(b=>b.addEventListener("click", ()=>activate(b.dataset.v)));
+document.addEventListener("click", e=>{ if(!layoutMenu.contains(e.target) && e.target!==layoutBtn) layoutMenu.classList.add("hidden"); });
+
+/* ===== 主题：Dark Modern / Light Modern / 跟随系统 ===== */
+const themeBtns = document.querySelectorAll(".theme-switch button");
+const themeBtn = document.getElementById("themeBtn");
+const settingsMask = document.getElementById("settingsMask");
+
+function resolveTheme(t){
+  if(t === "auto"){
+    return (window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
+  }
+  return t === "light" ? "light" : "dark";
+}
+function applyTheme(t){
+  const resolved = resolveTheme(t);
+  document.documentElement.dataset.theme = resolved;
+  try{ localStorage.setItem("gayospace-theme", t); }catch(e){}
+  themeBtns.forEach(b=>b.classList.toggle("on", b.dataset.theme===t));
+  themeBtn.textContent = resolved === "dark" ? "☀️" : "🌙";
+  drawWave("wave-"+current);
+}
+themeBtns.forEach(b=>b.addEventListener("click", ()=>applyTheme(b.dataset.theme)));
+
+let savedTheme = "dark";
+try{ savedTheme = localStorage.getItem("gayospace-theme") || "dark"; }catch(e){}
+applyTheme(savedTheme);
+
+/* 标题栏快捷按钮：深色 ⇄ 浅色 直接翻转 */
+themeBtn.addEventListener("click", ()=>{
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+});
+
+/* ===== 设置弹层：标题栏齿轮 与 C 版设置导航共用 ===== */
+function openSettings(){ settingsMask.classList.remove("hidden"); }
+function closeSettings(){ settingsMask.classList.add("hidden"); }
+document.getElementById("settingsBtn").addEventListener("click", openSettings);
+document.getElementById("settingsClose").addEventListener("click", closeSettings);
+settingsMask.addEventListener("click", e=>{ if(e.target === settingsMask) closeSettings(); });
+const cNavSettings = document.getElementById("cNavSettings");
+if(cNavSettings) cNavSettings.addEventListener("click", openSettings);
+
+/* ===== 示例波形：4 通道正弦叠加噪声，颜色/网格取当前主题变量 ===== */
+function drawWave(id){
+  const cv = document.getElementById(id);
+  if(!cv || !cv.offsetWidth) return;
+  const cs = getComputedStyle(document.documentElement);
+  const grid = cs.getPropertyValue("--grid").trim() || "rgba(255,255,255,.07)";
+  const chCol = [0,1,2,3].map(i=>cs.getPropertyValue("--ch"+i).trim());
+  const dpr = window.devicePixelRatio||1;
+  const w = cv.offsetWidth, h = cv.offsetHeight;
+  cv.width = w*dpr; cv.height = h*dpr;
+  const ctx = cv.getContext("2d"); ctx.scale(dpr,dpr);
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle = grid; ctx.lineWidth = 1;
+  for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke();}
+  for(let i=1;i<8;i++){ctx.beginPath();ctx.moveTo(w*i/8,0);ctx.lineTo(w*i/8,h);ctx.stroke();}
+  const N=120;
+  for(let ch=0;ch<4;ch++){
+    ctx.beginPath(); ctx.strokeStyle=chCol[ch]; ctx.lineWidth=1.6;
+    const amp=h*0.16, base=h*(0.3+ch*0.18), freq=0.02+ch*0.007;
+    for(let i=0;i<N;i++){
+      const x=i/(N-1)*w;
+      const y=base - Math.sin(i*freq+ch)*amp - Math.sin(i*freq*3.1)*amp*0.25;
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    }
+    ctx.stroke();
+  }
+}
+window.addEventListener("resize", ()=>drawWave("wave-"+current));
+let savedLayout = "a";
+try{ savedLayout = localStorage.getItem("gayospace-layout") || "a"; }catch(e){}
+activate(savedLayout);
+</script>
+</body>
+</html>
