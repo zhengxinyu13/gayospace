@@ -152,7 +152,7 @@ QLabel *makeConfirmBar(QWidget *parent)
 QString payloadPreview(const QString &payload, bool hexMode)
 {
     if (payload.trimmed().isEmpty()) {
-        return QStringLiteral("⚠ 预览：（空）→ 0 字节 · 未接 core，点发送不会真正下发");
+        return QStringLiteral("⚠ 预览：（空）→ 0 字节 · 发送已禁用（未接 core）");
     }
     int bytes = 0;
     QString mode;
@@ -165,7 +165,8 @@ QString payloadPreview(const QString &payload, bool hexMode)
         bytes = payload.toUtf8().size();
         mode = QStringLiteral("Text · UTF-8");
     }
-    return QStringLiteral("⚠ 预览：%1 → %2 字节（%3）· 未接 core，点发送不会真正下发")
+    // 发送按钮此刻是禁用态（markUnwired），文案不能再写"点发送"——点了没反应（R-383）。
+    return QStringLiteral("⚠ 预览：%1 → %2 字节（%3）· 发送已禁用（未接 core）")
         .arg(payload, QString::number(bytes), mode);
 }
 
