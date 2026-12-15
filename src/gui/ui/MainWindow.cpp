@@ -63,6 +63,9 @@ MainWindow::MainWindow(ThemeManager *theme, AppSettings *settings, QWidget *pare
 
     applyConnectionVisual();
     refreshStatus();
+
+    // 首帧抓屏只能在窗口还没显示时做（R-375）：显示后再抓，抓到的整帧都是本窗口自己。
+    m_glass->refreshCapture();
 }
 
 MainWindow::~MainWindow() = default;
@@ -329,21 +332,29 @@ void MainWindow::resizeEvent(QResizeEvent *event)
         m_body->layout()->setContentsMargins(margin, 8, margin, 10);
     }
     m_titleBar->setMaximized(isMaximized());
+    // 可见期刷新只是重绘（玻璃层会自己早退不抓屏，R-375）；真正重抓要等窗口隐藏后再显示。
     scheduleGlassRefresh();
 }
 
 void MainWindow::moveEvent(QMoveEvent *event)
 {
     QMainWindow::moveEvent(event);
-    // 拖动窗口只发 QMoveEvent（标题栏走 startSystemMove）；漏了这条，模糊图会跟着窗口一起平移，
-    // 看起来像一张冻结的桌面截图被拖着走（R-352）。
+    // 拖动时玻璃层按位移平移模糊图（paintEvent 里读 frameGeometry 差值），这里只需要重绘。
     scheduleGlassRefresh();
 }
 
 void MainWindow::showEvent(QShowEvent *event)
 {
     QMainWindow::showEvent(event);
-    // 构造期抓屏时窗口还没显示，抓的是构造位置下的桌面；首次显示后必须重抓一次（R-352）。
+    // 这里不重抓（R-375）：显示事件到达时窗口已经可见，抓屏只会抓到窗口自己。
+    // 构造期那次抓屏就是首帧背景，移动靠位移平移；隐藏期间（hideEvent）才补抓。
+    scheduleGlassRefresh();
+}
+
+void MainWindow::hideEvent(QHideEvent *event)
+{
+    QMainWindow::hideEvent(event);
+    // 隐藏（最小化也算）时窗口已不可见，此刻抓屏拿到的是干净桌面（R-375）。
     scheduleGlassRefresh();
 }
 

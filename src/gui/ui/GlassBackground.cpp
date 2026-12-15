@@ -1,28 +1,27 @@
-// 玻璃背景层实现：抓取窗口所在屏、降采样模糊、圆角绘制；失败回落主题渐变。
+// 玻璃背景层实现：抓桌面 → 降采样 → 模糊 → 圆角绘制；抓不到时回落主题渐变。
 //
-// 两条关键取舍（R-368）：
+// 三条关键取舍：
 //
-// 1) 不给窗口"临时变全透明"来挡自己。那招会把可见窗口真的抹掉一帧——拖动松手 / 缩放后
-//    用户能看到"闪一下"。截图里也确实抓到过"深色 tint 叠在浅色自身上"的自反馈。
-// 2) 改成"抓新图 + 用旧图补重叠区"：抓到的整帧里，本窗口覆盖的部分（= 旧窗口矩形与新窗口
-//    矩形的交集）一律用上一次的模糊图覆盖回去；只有真正新露出来的桌面区域用新抓的像素。
-//    旧图来自"窗口还没显示时"的首次抓屏，因此是干净的桌面。
+// 1) 不给窗口"临时变全透明"来挡自己。那招会把可见窗口真的抹掉一帧，拖动松手 / 缩放后
+//    用户能看到"闪一下"。
+// 2) 可见期**一律不抓屏**（R-375）。抓屏抓的是屏幕当前合成结果，窗口自己那块必然是"自拍"；
+//    早期版本把相交区用旧图补、非相交区留下新抓的自拍像素，还把它当"干净旧图"缓存，
+//    于是越拖越花。现在只有"窗口还没显示"时才抓，首帧在构造期完成。
+// 3) 移动时按位移平移模糊图，新露出来的边带没有干净像素可用，用缓存边缘 1px 拉伸兜住
+//    （比直接铺主题底色不显眼）。
 //
-// 代价（诚实登记）：拖动期间不重抓（定时器一直被重置），背景按位移平移，重叠区内容是
-// "上次抓屏那一刻的桌面"，不是实时的。需求文档允许这个降级（移动过程中复用旧背景、性能优先）。
+// 代价（诚实登记）：背景是"显示前那一刻"的桌面快照，拖动期间只平移不刷新；窗口隐藏后
+// 再显示时才有机会重抓。需求允许这个降级（模糊度很高，肉眼分不出新旧）。
 // This software was written by Grayson Zheng.
 
 #include "ui/GlassBackground.h"
 
-#include <QCoreApplication>
-#include <QGuiApplication>
 #include <QImage>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPaintEvent>
 #include <QScreen>
-#include <QWindow>
 
 namespace gui {
 
@@ -49,17 +48,23 @@ void GlassBackground::setPerformanceMode(bool on)
 {
     m_performanceMode = on;
     if (!on) {
+        // 可见时这里不会真的抓（见下），关掉性能模式后靠已有缓存 + 下次隐藏再显示刷新。
         refreshCapture();
     }
+    update();
 }
 
 void GlassBackground::refreshCapture()
 {
-    if (m_performanceMode || m_capturing) {
+    if (m_performanceMode) {
         return;
     }
     QWidget *top = window();
     if (top == nullptr) {
+        return;
+    }
+    // 已显示就不抓：抓到的整帧都是本窗口自己（R-375）。
+    if (top->isVisible()) {
         return;
     }
     QScreen *screen = top->screen();
@@ -68,11 +73,14 @@ void GlassBackground::refreshCapture()
     }
 
     const QRect frame = top->frameGeometry();
+    if (frame.width() <= 0 || frame.height() <= 0) {
+        return;
+    }
     const QRect screenGeometry = screen->geometry();
     const int relX = frame.x() - screenGeometry.x();
     const int relY = frame.y() - screenGeometry.y();
     QPixmap grabbed = screen->grabWindow(0, relX, relY, frame.width(), frame.height());
-    if (grabbed.isNull() || frame.width() <= 0 || frame.height() <= 0) {
+    if (grabbed.isNull()) {
         return;
     }
 
@@ -81,35 +89,8 @@ void GlassBackground::refreshCapture()
     QImage image = grabbed.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
     const int smallWidth = qMax(1, image.width() / 12);
     const int smallHeight = qMax(1, image.height() / 12);
-    QPixmap small = QPixmap::fromImage(
+    m_blurred = QPixmap::fromImage(
         image.scaled(smallWidth, smallHeight, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
-
-    if (m_hasCache && !m_blurred.isNull() && !m_captureFrame.isEmpty()) {
-        // 把旧图盖回"新旧窗口矩形的交集"：那块新抓到的像素是窗口自己，必须作废。
-        const QRect overlap = frame.intersected(m_captureFrame);
-        if (!overlap.isEmpty()) {
-            QPainter patch(&small);
-            patch.setRenderHint(QPainter::SmoothPixmapTransform, true);
-
-            const double sxNew = static_cast<double>(small.width()) / frame.width();
-            const double syNew = static_cast<double>(small.height()) / frame.height();
-            const QRectF dest(overlap.left() - frame.left(), overlap.top() - frame.top(),
-                              overlap.width(), overlap.height());
-            const QRectF destScaled(dest.left() * sxNew, dest.top() * syNew,
-                                    dest.width() * sxNew, dest.height() * syNew);
-
-            const double sxOld = static_cast<double>(m_blurred.width()) / m_captureFrame.width();
-            const double syOld = static_cast<double>(m_blurred.height()) / m_captureFrame.height();
-            const QRectF src(overlap.left() - m_captureFrame.left(), overlap.top() - m_captureFrame.top(),
-                             overlap.width(), overlap.height());
-            const QRectF srcScaled(src.left() * sxOld, src.top() * syOld,
-                                   src.width() * sxOld, src.height() * syOld);
-
-            patch.drawPixmap(destScaled, m_blurred, srcScaled);
-        }
-    }
-
-    m_blurred = small;
     m_captureFrame = frame;
     m_hasCache = true;
     update();
@@ -130,7 +111,7 @@ void GlassBackground::paintEvent(QPaintEvent *event)
     rounded.addRoundedRect(bounds, 18.0, 18.0);
     painter.setClipPath(rounded);
 
-    // 底色先铺满：拖动时背景图按位移平移，边缘会露出空白，用主题底色兜住（不闪白）。
+    // 底色先铺满：没有缓存、或平移后边带没被兜住时用它，不闪白。
     painter.fillRect(rect(), m_tokens->windowBottom);
 
     const QWidget *top = window();
@@ -139,8 +120,24 @@ void GlassBackground::paintEvent(QPaintEvent *event)
                               : QPoint(0, 0);
 
     if (!m_blurred.isNull()) {
-        // m_blurred 是 1/12 的模糊图；按窗口矩形放大，并按位移平移（R-368：拖动时背景跟着走）。
+        // m_blurred 是 1/12 的模糊图；按窗口矩形放大，并按位移平移。
         painter.drawPixmap(QRect(offset, size()), m_blurred);
+
+        // 新露出来的边带没有干净像素（可见期不抓屏），用缓存边缘拉伸兜住（R-375）。
+        const int dx = offset.x();
+        const int dy = offset.y();
+        if (dx > 0) {
+            painter.drawPixmap(QRect(0, 0, dx, height()), m_blurred.copy(0, 0, 1, m_blurred.height()));
+        } else if (dx < 0) {
+            painter.drawPixmap(QRect(width() + dx, 0, -dx, height()),
+                               m_blurred.copy(m_blurred.width() - 1, 0, 1, m_blurred.height()));
+        }
+        if (dy > 0) {
+            painter.drawPixmap(QRect(0, 0, width(), dy), m_blurred.copy(0, 0, m_blurred.width(), 1));
+        } else if (dy < 0) {
+            painter.drawPixmap(QRect(0, height() + dy, width(), -dy),
+                               m_blurred.copy(0, m_blurred.height() - 1, m_blurred.width(), 1));
+        }
     } else {
         QLinearGradient gradient(bounds.topLeft(), bounds.bottomRight());
         gradient.setColorAt(0.0, m_tokens->windowTop);
