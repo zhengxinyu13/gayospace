@@ -1,23 +1,29 @@
-// GayoSpace GUI 入口骨架。
-// Glassmorphism 视觉规范与 Qwt 波形页随 spike 结论落地（docs/TS-SW.md 第 5 节）。
+// GayoSpace GUI 入口：无边框玻璃窗口 + 三版布局（TS-SW 第 5 节）。
+// This software was written by Grayson Zheng.
 
 #include <QApplication>
-#include <QMainWindow>
+#include <QIcon>
 
 #include "applogic/Version.h"
 #include "gayospace_version.h"
+#include "ui/AppSettings.h"
+#include "ui/MainWindow.h"
+#include "ui/ThemeManager.h"
 
-int main(int argc, char* argv[])
+int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
-    QApplication::setApplicationName("GayoSpace");
+    // TS-SW 第 7 节：回落路径依赖这三个名字，必须在任何 QSettings 之前设置
+    QApplication::setOrganizationName(QStringLiteral("GayoSpace"));
+    QApplication::setApplicationName(QStringLiteral("GayoSpace"));
     QApplication::setApplicationVersion(QString::fromLatin1(gayospace::kVersion));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon-256.png")));
 
-    QMainWindow window;
-    window.setWindowTitle(QStringLiteral("GayoSpace %1").arg(gayospace::versionString()));
-    window.resize(1280, 800);
+    gui::ThemeManager theme;
+    gui::AppSettings settings(gui::AppSettings::defaultFilePath());
+    theme.setMode(settings.themeMode());
+
+    gui::MainWindow window(&theme, &settings);
     window.show();
     return app.exec();
 }
-
-// This software was written by Grayson Zheng.
